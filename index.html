@@ -441,13 +441,41 @@ async function loadPlanes(){if(!plOn)return;
   $('#flSel').className='alert e';$('#flSel').textContent='לא הצלחתי להביא טיסות. הסיבה המדויקת כתובה למטה.'}
 function renderPlanes(){const seen=new Set();
   plData.forEach(p=>{seen.add(p.id);let m=plMk.get(p.id);
-    if(!m){m=L.marker([p.lat,p.lon],{pane:'over'}).on('click',()=>{sel=p.id;tabTo('fl');renderPlanes();focusPlane()});m.bindTooltip('',{direction:'right',className:'lbl'});m.addTo(map);plMk.set(p.id,m)}
+    if(!m){m=L.marker([p.lat,p.lon],{pane:'over'}).on('click',()=>{sel=p.id;tabTo('fl');renderPlanes();focusPlane();loadTrack(sel).catch(()=>{})});m.bindTooltip('',{direction:'right',className:'lbl'});m.addTo(map);plMk.set(p.id,m)}
     m.setLatLng([p.lat,p.lon]).setIcon(plIcon(p,p.id===sel)).setTooltipContent(esc(p.cs)+' · '+p.alt+' מ׳')});
   for(const[id,m]of plMk)if(!seen.has(id)){map.removeLayer(m);plMk.delete(id)}
   const near=plData.map(p=>({...p,d:distKm(S.lat,S.lon,p.lat,p.lon)})).sort((a,b)=>a.d-b.d).slice(0,12);
   $('#flList').innerHTML=near.map(p=>`<li data-id="${esc(p.id)}"><span><b>${esc(p.cs)}</b> ${esc(p.type)}</span><span>${Math.round(p.d)} ק״מ · ${p.alt.toLocaleString('he-IL')} מ׳</span></li>`).join('')||'<li>אין מטוסים בתחום המפה</li>';
-  if(sel){selInfo();if(!plData.some(x=>x.id===sel)){sel=null}}else{$('#flSel').className='alert';$('#flSel').textContent='לחצו על מטוס במפה כדי לגלות לאן הוא טס, ואם הוא מעל העננים או מתחתם.'}}
-$('#flList').onclick=e=>{const li=e.target.closest('li[data-id]');if(!li)return;sel=li.dataset.id;const p=plData.find(x=>x.id===sel);renderPlanes();focusPlane()};
+  if(sel){selInfo();if(!plData.some(x=>x.id===sel)){sel=null;trackLayer.clearLayers();trackFor=null}}else{$('#flSel').className='alert';$('#flSel').textContent='לחצו על מטוס במפה כדי לגלות לאן הוא טס, ואם הוא מעל העננים או מתחתם.'}}
+$('#flList').onclick=e=>{const li=e.target.closest('li[data-id]');if(!li)return;sel=li.dataset.id;const p=plData.find(x=>x.id===sel);renderPlanes();focusPlane();loadTrack(sel).catch(()=>{})};
+/* flight route of the selected plane, from planedata.io:
+   flown path from /api/tracks/all (OpenSky track layout: [time, lat, lon, alt, track, on_ground, ...]),
+   estimated rest of the way from /api/flight -> /api/flights/{id}/path (GeoJSON, kind: observed | gap | estimate) */
+const trackLayer=L.layerGroup().addTo(map);let trackFor=null,trkMsg='';
+const findId=j=>{for(const k of['flight','current','last','active']){const o=j?.[k];if(o&&typeof o==='object'&&o.id!=null)return o.id}
+  if(Array.isArray(j?.flights)&&j.flights[0]?.id!=null)return j.flights[0].id;return j?.id??null};
+async function loadTrack(hex){trackLayer.clearLayers();trackFor=hex;if(!hex)return;trkMsg='טוען מסלול…';{const n=$('#trkNote');if(n)n.textContent=trkMsg}const PD='https://planedata.io/api/';let drew=false,note=[];
+  const line=(pts,o)=>{if(pts.length>1){L.polyline(pts,{color:'#fff',weight:(o.weight||4)+3,opacity:.8,pane:'over',interactive:false}).addTo(trackLayer);L.polyline(pts,{pane:'over',interactive:false,...o}).addTo(trackLayer);drew=true}};
+  const [tr,fl]=await Promise.allSettled([getJSON(PD+'tracks/all?icao24='+encodeURIComponent(hex)),getJSON(PD+'flight?icao24='+encodeURIComponent(hex))]);
+  if(trackFor!==hex)return;
+  let geo=null;const id=fl.status==='fulfilled'?findId(fl.value):null;
+  if(id!=null){try{geo=await getJSON(PD+'flights/'+encodeURIComponent(id)+'/path')}catch(e){}}
+  if(trackFor!==hex)return;
+  const feats=(geo&&(geo.features||(geo.type==='Feature'?[geo]:[])))||[];
+  const flown=tr.status==='fulfilled'?(tr.value.path||[]).filter(q=>q[1]!=null&&q[2]!=null).map(q=>[q[1],q[2],q[3]]):[];
+  if(flown.length>1){line(flown.map(q=>[q[0],q[1]]),{color:'#1e88e5',weight:4});
+    /* colour the last stretch by altitude so you can see it climb or descend */
+    for(let i=Math.max(1,flown.length-40);i<flown.length;i++)L.polyline([flown[i-1].slice(0,2),flown[i].slice(0,2)],{color:altCol(flown[i][2]??0),weight:4,pane:'over',interactive:false}).addTo(trackLayer)}
+  else feats.filter(f=>f.properties?.kind!=='estimate').forEach(f=>{const c=f.geometry?.coordinates||[];line((f.geometry?.type==='MultiLineString'?c.flat():c).map(([lo,la])=>[la,lo]),{color:'#1e88e5',weight:4,dashArray:f.properties?.kind==='gap'?'2 8':null})});
+  feats.filter(f=>f.properties?.kind==='estimate').forEach(f=>{const c=f.geometry?.coordinates||[];const pts=(f.geometry?.type==='MultiLineString'?c.flat():c).map(([lo,la])=>[la,lo]);
+    line(pts,{color:'#0c1a22',weight:3,dashArray:'8 8'});
+    if(pts.length)L.tooltip({permanent:true,direction:'top',className:'lbl',pane:'over'}).setLatLng(pts[pts.length-1]).setContent('🛬 יעד').addTo(trackLayer)});
+  const p=plData.find(x=>x.id===hex);
+  if(p&&p.to&&!feats.some(f=>f.properties?.kind==='estimate')){const d=fl.status==='fulfilled'?fl.value:null;
+    const dl=d?.flight?.destination||d?.destination||d?.current?.destination;const la=dl?.lat??dl?.latitude,lo=dl?.lon??dl?.longitude;
+    if(la!=null&&lo!=null){line([[p.lat,p.lon],[la,lo]],{color:'#0c1a22',weight:3,dashArray:'8 8'});L.tooltip({permanent:true,direction:'top',className:'lbl',pane:'over'}).setLatLng([la,lo]).setContent('🛬 '+esc(p.to)).addTo(trackLayer)}}
+  trkMsg=drew?'בכחול: המסלול שהמטוס כבר עשה. בקו מקווקו: ההמשך המשוער עד היעד.':'אין מסלול זמין למטוס הזה כרגע.';{const n=$('#trkNote');if(n)n.textContent=trkMsg}}
+
 /* center the selected plane in the part of the map that the panel doesn't cover */
 function focusPlane(){const p=plData.find(x=>x.id===sel);if(!p)return;
   const sh=$('#sheet'),cover=sh.classList.contains('hide')?0:sh.offsetHeight,z=Math.max(map.getZoom(),9);
@@ -456,7 +484,7 @@ function selInfo(){const p=plData.find(x=>x.id===sel);if(!p)return;const base=S.
   if(p.alt===0)cl='המטוס על הקרקע 🛬';
   else if(base!=null)cl=p.alt<base?'☁ המטוס <b>מתחת</b> לעננים: אולי אפשר לראות אותו!':p.alt<base+3000?'☁ המטוס כנראה <b>בתוך</b> העננים, הטייסים רואים רק לבן':'☀ המטוס <b>מעל</b> העננים, שם יש שמש!';
   $('#flSel').className='alert';
-  $('#flSel').innerHTML=`<div class="big">${esc(p.cs)}</div>${esc(p.type)} ${esc(p.reg)}${p.from||p.to?'<br>✈ '+esc(p.from||'?')+' ← '+esc(p.to||'?'):''}<br>גובה <b>${p.alt.toLocaleString('he-IL')} מ׳</b> · מהירות <b>${p.kmh} קמ״ש</b> · טס ל${esc(dirName(p.trk))}<br>${cl}<br><a href="https://globe.adsbexchange.com/?icao=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">פרטים נוספים על הטיסה</a>`}
+  $('#flSel').innerHTML=`<div class="big">${esc(p.cs)}</div>${esc(p.type)} ${esc(p.reg)}${p.from||p.to?'<br>✈ '+esc(p.from||'?')+' ← '+esc(p.to||'?'):''}<br>גובה <b>${p.alt.toLocaleString('he-IL')} מ׳</b> · מהירות <b>${p.kmh} קמ״ש</b> · טס ל${esc(dirName(p.trk))}<br>${cl}<br><div class="note" id="trkNote">${esc(trkMsg)}</div><a href="https://globe.adsbexchange.com/?icao=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">פרטים נוספים על הטיסה</a>`}
 $('#fPl').onclick=e=>{plOn=!plOn;e.currentTarget.classList.toggle('on',plOn);if(!plOn){plMk.forEach(m=>map.removeLayer(m));plMk.clear()}else loadPlanes()};
 
 /* ---------- refresh: only when you press the button ---------- */
