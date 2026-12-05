@@ -62,10 +62,6 @@ label.chk input{width:22px;height:22px;accent-color:var(--bolt)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 input[type=text]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0f2029;color:var(--ink);font:16px Rubik,sans-serif;padding:0 10px;flex:1;direction:ltr}
 a{color:var(--rain)}
-.wz{position:fixed;inset:0;z-index:900;background:var(--bg);display:none;flex-direction:column}
-.wz.on{display:flex}
-.wz header{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px}
-.wz iframe{flex:1;border:0;width:100%}
 .lbl{background:#0c1a22cc;border:0;border-radius:6px;box-shadow:none;color:#fff;font:600 12px Rubik,sans-serif;white-space:nowrap;padding:2px 6px}
 .leaflet-tooltip.lbl::before{display:none}
 .me{width:18px;height:18px;border-radius:50%;background:var(--bolt);border:3px solid #0c1a22;box-shadow:0 0 0 6px #ffd23f66}
@@ -84,6 +80,11 @@ body.focus .top{background:none}
 .legend div{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .legend i{width:16px;height:12px;border-radius:3px;flex:none;border:1px solid #0004}
 .legend.off{display:none}
+.dirs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.dirs .btn{padding:0 4px;font-size:14px}
+.dirs .btn.on{background:var(--bolt);color:#1a1a0a;border-color:var(--bolt)}
+.boltmk{font-size:30px;line-height:1;filter:drop-shadow(0 0 6px #ffd23f)}
+.cell.bolt{background:#ffd23f;color:#14210f;font-size:13px;outline:3px solid #fff}
 .legend{cursor:pointer}.legend.sm div{font-size:0;gap:0}.legend.sm{padding:5px}
 .cell{border-radius:8px;border:0;box-shadow:0 1px 4px #0006;font:700 12px/1.25 Rubik,sans-serif;padding:3px 7px;white-space:nowrap;color:#fff;background:#0c1a22e6;text-align:center}
 .cell.hit{background:#ffd23f;color:#14210f;font-size:13px}
@@ -113,7 +114,6 @@ body.focus .top{background:none}
   <button class="fab on" id="fRad" title="מכ״ם גשם">גשם</button>
   <button class="fab on" id="fWnd" title="חיצי עננים">חיצים</button>
   <button class="fab on" id="fPl" title="טיסות">✈</button>
-  <button class="fab" id="fTr" title="תנועה">רכב</button>
 </div>
 
 <div class="legend" id="legend" aria-label="מקרא מכ״ם">
@@ -130,8 +130,7 @@ body.focus .top{background:none}
   <div class="tabs" role="tablist">
     <button class="tab on" data-t="wx">מזג אוויר</button>
     <button class="tab" data-t="fl">טיסות</button>
-    <button class="tab" data-t="tr">תנועה</button>
-    <button class="tab" data-t="ms">משימות</button>
+    <button class="tab" data-t="ms">⚡ ברק ורעם</button>
   </div>
   <div class="body">
     <section class="pane on" id="p-wx">
@@ -164,13 +163,6 @@ body.focus .top{background:none}
       </details>
     </section>
 
-    <section class="pane" id="p-tr">
-      <p>פקקים בזמן אמת מ-Waze סביב המיקום שלכם, כדי לראות איפה הגשם תוקע את הכבישים.</p>
-      <button class="btn y" id="openWaze">פתחו מפת תנועה חיה</button>
-      <p class="note">רוצים פקקים ישר על המפה? הדביקו מפתח חינמי של TomTom (developer.tomtom.com) ולחצו על "רכב":</p>
-      <div class="row"><input type="text" id="ttKey" placeholder="TomTom API key"><button class="btn" id="ttSave">שמירה</button></div>
-    </section>
-
     <section class="pane" id="p-ms">
       <div class="card" style="margin:6px 0 10px">
         <small>מד ברק-רעם: לחצו כשרואים ברק, ושוב כששומעים את הרעם</small>
@@ -181,15 +173,14 @@ body.focus .top{background:none}
         </div>
         <ul class="list" id="tLog"></ul>
       </div>
-      <div id="missions"></div>
-      <button class="btn" id="msReset" style="margin-top:10px">התחלה מחדש</button>
+      <div class="card" style="margin-bottom:10px">
+        <small>מאיזה כיוון ראיתם את הברק? (לא חובה, עוזר למצוא את הענן. במצב מצפן זה נקבע לבד)</small>
+        <div class="dirs" id="dirs"></div>
+      </div>
+      <div id="boltRes" class="alert" hidden></div>
+      <p class="note">איך זה עובד: האור של הברק מגיע מיד, והקול של הרעם עובר כ-343 מטר בשנייה. כל 3 שניות של המתנה ≈ קילומטר אחד. האפליקציה מחפשת על המכ״ם ענן במרחק הזה (ובכיוון שבחרתם) ומסמנת אותו במפה.</p>
     </section>
   </div>
-</div>
-
-<div class="wz" id="wz">
-  <header><b>תנועה חיה · Waze</b><button class="btn" id="wzClose">סגירה</button></header>
-  <iframe id="wzFrame" title="Waze" allow="geolocation"></iframe>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -464,30 +455,41 @@ function age(){if(!lastRef)return;const m=Math.floor((Date.now()-lastRef)/60000)
 setInterval(age,30000);
 $('#fRef').onclick=refreshAll;
 
-/* ---------- traffic ---------- */
-let ttLayer=null;$('#ttKey').value=store.get('tt','');
-$('#ttSave').onclick=()=>{store.set('tt',$('#ttKey').value.trim());toast('נשמר. לחצו על "רכב" כדי להציג פקקים')};
-$('#fTr').onclick=e=>{const k=store.get('tt','');
-  if(ttLayer){map.removeLayer(ttLayer);ttLayer=null;e.currentTarget.classList.remove('on');return}
-  if(!k){openWaze();return}
-  ttLayer=L.tileLayer('https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key='+encodeURIComponent(k),{pane:'over',opacity:.85,maxZoom:19}).addTo(map);e.currentTarget.classList.add('on')};
-function openWaze(){const c=map.getCenter();$('#wzFrame').src=`https://embed.waze.com/iframe?zoom=12&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}&pin=0`;$('#wz').classList.add('on')}
-$('#openWaze').onclick=openWaze;$('#wzClose').onclick=()=>$('#wz').classList.remove('on');
-
-/* ---------- missions ---------- */
-const MS=['לעלות למקום גבוה ולמצוא את כיוון העננים במצפן','לזהות על המכ״ם את הענן הכי גשום שמתקרב','לנחש תוך כמה דקות יתחיל הגשם, ולבדוק אם צדקתם',
- 'למצוא מטוס שטס מתחת לעננים ולראות אותו בשמיים','למצוא מטוס שטס מעל העננים','למדוד כמה רחוק היה ברק בעזרת מד הברק-רעם',
- 'לראות קשת בענן אחרי הגשם','למצוא את הכביש הכי פקוק במפת התנועה','לזהות ענן שנראה כמו חיה','ללחוץ רענון אחרי 10 דקות ולראות כמה הגשם זז במפה'];
-let done=store.get('ms',[]);
-function drawMs(){$('#missions').innerHTML='<div class="note">משימות צייד סערות: '+done.length+' מתוך '+MS.length+'</div>'+MS.map((m,i)=>`<label class="chk"><input type="checkbox" data-i="${i}" ${done.includes(i)?'checked':''}>${esc(m)}</label>`).join('')}
-$('#missions').onchange=e=>{const i=+e.target.dataset.i;done=e.target.checked?[...done,i]:done.filter(x=>x!==i);store.set('ms',done);drawMs();if(done.length===MS.length)toast('🏆 אתם ציידי סערות אמיתיים!')};
-$('#msReset').onclick=()=>{done=[];store.set('ms',done);drawMs()};drawMs();
-let t0=null,logT=store.get('thunder',[]);
-function drawLog(){$('#tLog').innerHTML=logT.slice(-5).reverse().map(l=>`<li><span>${esc(l.at)}</span><span>${esc(l.s)} שנ׳ → <b>${esc(l.km)} ק״מ</b></span></li>`).join('')}
+/* ---------- lightning & thunder: measure distance, find the cloud on the radar ---------- */
+const brg=(a,b,c,d)=>{const r=Math.PI/180,y=Math.sin((d-b)*r)*Math.cos(c*r),x=Math.cos(a*r)*Math.sin(c*r)-Math.sin(a*r)*Math.cos(c*r)*Math.cos((d-b)*r);return(Math.atan2(y,x)/r+360)%360};
+const angDiff=(a,b)=>Math.abs(((a-b+540)%360)-180);
+const DIR8=[['צפון',0],['צ-מזרח',45],['מזרח',90],['ד-מזרח',135],['דרום',180],['ד-מערב',225],['מערב',270],['צ-מערב',315]];
+let t0=null,logT=store.get('thunder',[]),boltDir=null,lastBolt=null;const boltLayer=L.layerGroup().addTo(map);
+$('#dirs').innerHTML=DIR8.map(([n,d])=>`<button class="btn" data-d="${d}">${n}</button>`).join('');
+$('#dirs').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;const d=+b.dataset.d;boltDir=boltDir===d?null:d;
+  document.querySelectorAll('#dirs .btn').forEach(x=>x.classList.toggle('on',+x.dataset.d===boltDir));if(lastBolt)showBolt(lastBolt.km,lastBolt.dir)};
+function showBolt(km,dir){boltLayer.clearLayers();lastBolt={km,dir};
+  const R=$('#boltRes');R.hidden=false;
+  L.circle([S.lat,S.lon],{radius:km*1000,color:'#ffb300',weight:3,fill:false,pane:'over',interactive:false}).addTo(boltLayer);
+  L.tooltip({permanent:true,direction:'center',className:'lbl',pane:'over'}).setLatLng(dest(S.lat,S.lon,180,km)).setContent('⚡ '+km.toFixed(1)+' ק״מ').addTo(boltLayer);
+  if(dir!=null)L.polyline([[S.lat,S.lon],dest(S.lat,S.lon,dir,km+3)],{color:'#ffb300',weight:2,dashArray:'6 6',pane:'over',interactive:false}).addTo(boltLayer);
+  /* candidate clouds: their edge must be near the measured distance, and (if known) in the direction you looked */
+  let best=null;
+  for(const c of cells){const gap=Math.max(0,Math.abs(c.d-km)-c.r);if(gap>4)continue;
+    let a=0;if(dir!=null){const spread=Math.atan2(c.r,Math.max(c.d,1))*180/Math.PI;a=Math.max(0,angDiff(brg(S.lat,S.lon,c.lat,c.lon),dir)-spread);if(a>40)continue}
+    const score=gap+a/8-(c.max-30)/4;if(!best||score<best.score)best={c,score}}
+  if(best){const c=best.c;
+    L.marker([c.lat,c.lon],{pane:'over',interactive:false,icon:L.divIcon({className:'',html:'<div class="boltmk">⚡</div>',iconSize:[30,30],iconAnchor:[15,30]})}).addTo(boltLayer);
+    L.tooltip({permanent:true,direction:'bottom',offset:[0,4],className:'cell bolt',pane:'over'}).setLatLng([c.lat,c.lon])
+      .setContent('הברק כנראה מהענן הזה<small>'+esc(rainWord(c.max)+' · '+Math.round(c.d)+' ק״מ מכם')+'</small>').addTo(boltLayer);
+    L.polyline([[S.lat,S.lon],[c.lat,c.lon]],{color:'#ffd23f',weight:3,pane:'over',interactive:false}).addTo(boltLayer);
+    R.className='alert w';R.innerHTML='<b>⚡ מצאנו! הברק היה במרחק '+km.toFixed(1)+' ק״מ</b><br>הענן המסומן במפה ('+esc(rainWord(c.max))+') נמצא בדיוק במרחק הזה'+(dir!=null?' ובכיוון שבחרתם':'')+'.'+(c.max<35?' זה ענן די חלש לברקים, אז אולי זה ענן אחר שהמכ״ם עוד לא קלט.':'')+(dir==null?' בחרו כיוון למעלה כדי לדייק.':'');
+    map.fitBounds(L.latLngBounds([[S.lat,S.lon],[c.lat,c.lon]]).pad(.5),{maxZoom:11})}
+  else{R.className='alert';R.innerHTML='<b>הברק היה במרחק '+km.toFixed(1)+' ק״מ</b> (העיגול הכתום במפה).<br>'+(cells.length?'לא מצאתי במכ״ם ענן גשם במרחק הזה'+(dir!=null?' ובכיוון הזה':'')+'. לחצו רענון ונסו שוב.':'עוד אין נתוני עננים. לחצו על כפתור הרענון הכחול ואז נסו שוב.');
+    map.fitBounds(L.latLng(S.lat,S.lon).toBounds(km*2400),{maxZoom:12})}
+  $('#sheet').classList.add('min')}
+function drawLog(){$('#tLog').innerHTML=logT.slice(-5).reverse().map((l,i)=>`<li data-i="${logT.length-1-Math.min(i,logT.length-1)}"><span>${esc(l.at)}</span><span>${esc(l.s)} שנ׳ → <b>${esc(l.km)} ק״מ</b> · במפה</span></li>`).join('')}
+$('#tLog').onclick=e=>{const li=e.target.closest('li[data-i]');if(!li)return;const l=logT[+li.dataset.i];if(l)showBolt(+l.km,l.dir??boltDir)};
 $('#flash').onclick=()=>{t0=performance.now();$('#boom').disabled=false;$('#tVal').textContent='סופרים…'};
-$('#boom').onclick=()=>{if(t0==null)return;const s=(performance.now()-t0)/1000,km=(s*0.343).toFixed(1);t0=null;$('#boom').disabled=true;
-  $('#tVal').textContent=km+' ק״מ';logT.push({at:hm(new Date()),s:s.toFixed(1),km});store.set('thunder',logT.slice(-20));drawLog();
-  if(km<3)toast('⚠ הברק קרוב מאוד! היכנסו למבנה או לרכב סגור')};drawLog();
+$('#boom').onclick=()=>{if(t0==null)return;const s=(performance.now()-t0)/1000,km=s*0.343;t0=null;$('#boom').disabled=true;
+  const dir=cmpOn&&S.heading!=null?Math.round(S.heading):boltDir;
+  $('#tVal').textContent=km.toFixed(1)+' ק״מ';logT.push({at:hm(new Date()),s:s.toFixed(1),km:km.toFixed(1),dir});store.set('thunder',logT.slice(-20));drawLog();
+  showBolt(km,dir);if(km<3)toast('⚠ הברק קרוב מאוד! היכנסו למבנה או לרכב סגור')};drawLog();
 
 /* ---------- sheet & tabs ---------- */
 function tabTo(t){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));$('#sheet').classList.remove('min')}
