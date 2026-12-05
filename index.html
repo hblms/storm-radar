@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1a22">
+<title>צייד הסערות</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap">
+<style>
+/* VOICE: מכשיר שטח של צייד סערות, משחקי ומסקרן לילדים
+   IDEA: מסך מכ"ם + מצפן מעל מפה אמיתית
+   PICTURE: המפה עצמה: גשם, חיצי תנועת העננים, מטוסים וחרוט מבט
+   COLOUR/TYPE: פאנלים בצפחה כהה, תכלת גשם, צהוב ברק; Rubik
+   LAYOUT: מפה במסך מלא, פס עליון, כפתורים בצד, מגירה תחתונה */
+:root{--bg:#0c1a22;--panel:#13262f;--line:#24414d;--ink:#e8f3f6;--dim:#93b0ba;--rain:#4fc3f7;--bolt:#ffd23f;--hot:#ff5d73}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0;background:#dfe6e9}
+.leaflet-container{font-family:inherit}
+.top{position:fixed;top:0;inset-inline:0;z-index:500;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;display:flex;gap:8px;align-items:center;background:linear-gradient(#0c1a22f2,#0c1a2200)}
+.top h1{margin:0;font-size:20px;font-weight:800;white-space:nowrap}
+.top h1 b{color:var(--bolt)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-inline-start:auto;justify-content:flex-end}
+.chip{background:#13262fe6;border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:13px;white-space:nowrap}
+.fabs{position:fixed;z-index:500;inset-inline-start:12px;top:calc(env(safe-area-inset-top) + 64px);display:flex;flex-direction:column;gap:8px}
+.fab{width:52px;height:48px;border-radius:14px;border:1px solid var(--line);background:#13262ff0;color:var(--ink);font:700 13px Rubik,sans-serif;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px #0005}
+.fab.on{background:var(--bolt);color:#14210f;border-color:var(--bolt)}
+.fab.ref{background:var(--rain);color:#06222e;border-color:var(--rain);height:56px}
+.fab.ref.spin svg{animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.fab svg{width:24px;height:24px}
+.sheet{position:fixed;z-index:600;inset-inline:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:6px 14px calc(env(safe-area-inset-bottom) + 10px);max-height:58vh;display:flex;flex-direction:column;transition:max-height .25s}
+.sheet.min{max-height:118px}
+.grip{width:44px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 6px;cursor:pointer;border:0;padding:0}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}
+.tab{flex:1 0 auto;min-height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--dim);font:500 15px Rubik,sans-serif;padding:0 12px;cursor:pointer}
+.tab.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.body{overflow-y:auto;padding-bottom:6px}
+.pane{display:none}.pane.on{display:block}
+.btn{min-height:44px;border-radius:12px;border:1px solid var(--line);background:#1b3440;color:var(--ink);font:500 15px Rubik,sans-serif;padding:0 14px;cursor:pointer}
+.btn.y{background:var(--bolt);color:#1a1a0a;border-color:var(--bolt);font-weight:700}
+.btn.r{background:var(--hot);border-color:var(--hot);color:#fff;font-weight:700}
+.big{font-size:clamp(24px,6.5vw,34px);font-weight:800;line-height:1.1}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}
+.card{background:#0f2029;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.card small{display:block;color:var(--dim);font-size:13px}
+.card b{font-size:20px;white-space:nowrap}
+.note{color:var(--dim);font-size:13px;margin:6px 0}
+.alert{border-radius:12px;padding:10px 12px;background:#1f3a48;border:1px solid var(--rain);margin:8px 0}
+.alert.w{border-color:var(--bolt);background:#3a3415}
+.alert.e{border-color:var(--hot);background:#3d1a22}
+.bars{display:flex;gap:3px;align-items:flex-end;height:60px;margin:6px 0 2px;direction:ltr}
+.bars i{flex:1;background:var(--rain);border-radius:3px 3px 0 0;min-height:2px}
+.barl{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);direction:ltr}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.list li span:last-child{white-space:nowrap;color:var(--dim)}
+label.chk{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
+label.chk input{width:22px;height:22px;accent-color:var(--bolt)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0f2029;color:var(--ink);font:16px Rubik,sans-serif;padding:0 10px;flex:1;direction:ltr}
+a{color:var(--rain)}
+.wz{position:fixed;inset:0;z-index:900;background:var(--bg);display:none;flex-direction:column}
+.wz.on{display:flex}
+.wz header{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px}
+.wz iframe{flex:1;border:0;width:100%}
+.lbl{background:#0c1a22cc;border:0;border-radius:6px;box-shadow:none;color:#fff;font:600 12px Rubik,sans-serif;white-space:nowrap;padding:2px 6px}
+.leaflet-tooltip.lbl::before{display:none}
+.me{width:18px;height:18px;border-radius:50%;background:var(--bolt);border:3px solid #0c1a22;box-shadow:0 0 0 6px #ffd23f66}
+.wa{display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.wa span{font:700 11px Rubik,sans-serif;color:#fff;background:#0c1a22b3;border-radius:5px;padding:0 4px;margin-top:-2px;white-space:nowrap}
+.maps{display:flex;gap:6px;margin:4px 0 8px}
+.maps .btn{flex:1}
+.maps .btn.on{background:var(--ink);color:var(--bg)}
+@media (prefers-reduced-motion:reduce){.sheet{transition:none}.fab.ref.spin svg{animation:none}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="top">
+  <h1>צייד <b>הסערות</b></h1>
+  <div class="chips"><span class="chip" id="cLoc">מאתר מיקום…</span><span class="chip" id="cAge">—</span></div>
+</div>
+
+<div class="fabs">
+  <button class="fab ref" id="fRef" title="רענון" aria-label="רענון כל הנתונים"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+  <button class="fab" id="fLoc" title="למיקום שלי" aria-label="למיקום שלי"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button class="fab" id="fCmp" title="מצב מצפן" aria-label="מצב מצפן"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor"/></svg></button>
+  <button class="fab on" id="fRad" title="מכ״ם גשם">גשם</button>
+  <button class="fab on" id="fWnd" title="חיצי עננים">חיצים</button>
+  <button class="fab on" id="fPl" title="טיסות">✈</button>
+  <button class="fab" id="fTr" title="תנועה">רכב</button>
+</div>
+
+<div class="sheet" id="sheet">
+  <button class="grip" id="grip" aria-label="הגדל או הקטן"></button>
+  <div class="tabs" role="tablist">
+    <button class="tab on" data-t="wx">מזג אוויר</button>
+    <button class="tab" data-t="fl">טיסות</button>
+    <button class="tab" data-t="tr">תנועה</button>
+    <button class="tab" data-t="ms">משימות</button>
+  </div>
+  <div class="body">
+    <section class="pane on" id="p-wx">
+      <div class="maps" role="group" aria-label="סוג מפה">
+        <button class="btn on" data-m="street">מפת רחובות</button>
+        <button class="btn" data-m="sat">לוויין</button>
+        <button class="btn" data-m="topo">טופוגרפית</button>
+      </div>
+      <div id="eta" class="alert">לוחצים על כפתור הרענון הכחול כדי לטעון נתונים</div>
+      <div class="grid" id="wxGrid"></div>
+      <div class="note">תחזית גשם לשעות הקרובות (כל עמודה = רבע שעה):</div>
+      <div class="bars" id="bars"></div><div class="barl" id="barl"></div>
+      <div class="note" id="live">—</div>
+      <p class="note">מכ״ם: RainViewer (מתעדכן כל 10 דק׳, חד עד זום ארצי) · תחזית וחיצי עננים: Open-Meteo. מכ״ם מפורט של ישראל: <a href="https://ims.gov.il/he/radar" target="_blank" rel="noopener">השירות המטאורולוגי</a>.</p>
+    </section>
+
+    <section class="pane" id="p-fl">
+      <div id="flSel" class="alert">לחצו על מטוס במפה כדי לגלות לאן הוא טס, ואם הוא מעל העננים או מתחתם.</div>
+      <ul class="list" id="flList"></ul>
+      <p class="note" id="flSrc">—</p>
+      <p class="note">מפתח adsb.lol (לא חובה, נותן יותר בקשות ביום):</p>
+      <div class="row"><input type="text" id="lolKey" placeholder="x-api-key"><button class="btn" id="lolSave">שמירה</button></div>
+    </section>
+
+    <section class="pane" id="p-tr">
+      <p>פקקים בזמן אמת מ-Waze סביב המיקום שלכם, כדי לראות איפה הגשם תוקע את הכבישים.</p>
+      <button class="btn y" id="openWaze">פתחו מפת תנועה חיה</button>
+      <p class="note">רוצים פקקים ישר על המפה? הדביקו מפתח חינמי של TomTom (developer.tomtom.com) ולחצו על "רכב":</p>
+      <div class="row"><input type="text" id="ttKey" placeholder="TomTom API key"><button class="btn" id="ttSave">שמירה</button></div>
+    </section>
+
+    <section class="pane" id="p-ms">
+      <div class="card" style="margin:6px 0 10px">
+        <small>מד ברק-רעם: לחצו כשרואים ברק, ושוב כששומעים את הרעם</small>
+        <div class="row" style="margin-top:6px">
+          <button class="btn y" id="flash">⚡ ראיתי ברק!</button>
+          <button class="btn r" id="boom" disabled>💥 שמעתי רעם!</button>
+          <span class="big" id="tVal">—</span>
+        </div>
+        <ul class="list" id="tLog"></ul>
+      </div>
+      <div id="missions"></div>
+      <button class="btn" id="msReset" style="margin-top:10px">התחלה מחדש</button>
+    </section>
+  </div>
+</div>
+
+<div class="wz" id="wz">
+  <header><b>תנועה חיה · Waze</b><button class="btn" id="wzClose">סגירה</button></header>
+  <iframe id="wzFrame" title="Waze" allow="geolocation"></iframe>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('sr_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('sr_'+k,JSON.stringify(v))}catch(e){}}};
+const DIRS=['צפון','צפון-מזרח','מזרח','דרום-מזרח','דרום','דרום-מערב','מערב','צפון-מערב'];
+const dirName=d=>DIRS[Math.round(((d%360)+360)%360/45)%8];
+const hm=d=>d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+const S={lat:31.77,lon:35.21,haveLoc:false,heading:null,cloudBase:null,from700:null,spd700:null,elev:0};
+const ST={radar:'—',wx:'—',wind:'—',pl:'—'};let lastRef=null;
+function status(){$('#live').textContent='עדכון אחרון · מכ״ם: '+ST.radar+' · תחזית: '+ST.wx+' · חיצים: '+ST.wind+' · טיסות: '+ST.pl}
+async function getJSON(url,opt={}){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
+  try{const r=await fetch(url,{...opt,signal:ctl.signal});if(!r.ok){const e=new Error('HTTP '+r.status);e.code=r.status;throw e}return await r.json()}
+  catch(e){if(e.name==='AbortError')throw new Error('אין תשובה (timeout)');if(e instanceof TypeError)throw new Error('נחסם (רשת/CORS)');throw e}
+  finally{clearTimeout(to)}}
+
+/* ---------- map ---------- */
+const map=L.map('map',{zoomControl:false}).setView([S.lat,S.lon],9);
+const BASE={
+  street:L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:19,attribution:'© OpenStreetMap'}),
+  sat:L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri, Maxar'}),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]),
+  topo:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:17,attribution:'© OpenTopoMap, OpenStreetMap'})};
+let base=null;function setBase(k){if(base)map.removeLayer(base);base=BASE[k]||BASE.street;base.addTo(map);store.set('base',k);
+  document.querySelectorAll('.maps .btn').forEach(b=>b.classList.toggle('on',b.dataset.m===k))}
+setBase(store.get('base','street'));
+document.querySelectorAll('.maps .btn').forEach(b=>b.onclick=()=>setBase(b.dataset.m));
+map.createPane('radar');map.getPane('radar').style.zIndex=350;
+map.createPane('over');map.getPane('over').style.zIndex=450;
+const meMk=L.marker([S.lat,S.lon],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),pane:'over'});
+const rings=L.layerGroup().addTo(map),cone=L.layerGroup().addTo(map),upwind=L.layerGroup().addTo(map),arrows=L.layerGroup().addTo(map);
+
+function dest(lat,lon,brg,km){const R=6371,d=km/R,b=brg*Math.PI/180,f1=lat*Math.PI/180,l1=lon*Math.PI/180;
+  const f2=Math.asin(Math.sin(f1)*Math.cos(d)+Math.cos(f1)*Math.sin(d)*Math.cos(b));
+  const l2=l1+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(f1),Math.cos(d)-Math.sin(f1)*Math.sin(f2));
+  return [f2*180/Math.PI,l2*180/Math.PI]}
+function distKm(a,b,c,d){const r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 12742*Math.asin(Math.sqrt(x))}
+
+function drawRings(){rings.clearLayers();
+  [10,25,50].forEach(km=>{L.circle([S.lat,S.lon],{radius:km*1000,color:'#0c1a22',weight:1.5,opacity:.6,fill:false,dashArray:'4 6',pane:'over',interactive:false}).addTo(rings);
+    L.tooltip({permanent:true,direction:'center',className:'lbl',pane:'over'}).setLatLng(dest(S.lat,S.lon,0,km)).setContent(km+' ק״מ').addTo(rings)})}
+function drawUpwind(){upwind.clearLayers();if(S.from700==null)return;
+  const far=dest(S.lat,S.lon,S.from700,40);
+  L.polyline([far,[S.lat,S.lon]],{color:'#ffb300',weight:4,dashArray:'10 8',pane:'over',interactive:false}).addTo(upwind);
+  L.tooltip({permanent:true,direction:'top',className:'lbl',pane:'over'}).setLatLng(far).setContent('☁ העננים שיגיעו אליכם באים מכאן').addTo(upwind)}
+function drawCone(){cone.clearLayers();if(S.heading==null)return;
+  const pts=[[S.lat,S.lon]];for(let a=-25;a<=25;a+=5)pts.push(dest(S.lat,S.lon,S.heading+a,35));
+  L.polygon(pts,{color:'#0c1a22',weight:1,fillColor:'#ffd23f',fillOpacity:.22,pane:'over',interactive:false}).addTo(cone)}
+
+/* ---------- location ---------- */
+function getPos(){return new Promise(res=>{if(!navigator.geolocation)return res(null);
+  navigator.geolocation.getCurrentPosition(p=>res(p.coords),()=>res(null),{enableHighAccuracy:true,timeout:12000,maximumAge:30000})})}
+async function locate(fly){const c=await getPos();
+  if(c){S.haveLoc=true;S.lat=c.latitude;S.lon=c.longitude}else if(!S.haveLoc)$('#cLoc').textContent='אין הרשאת מיקום, מציג ירושלים';
+  meMk.setLatLng([S.lat,S.lon]).addTo(map);drawRings();if(fly)map.setView([S.lat,S.lon],Math.max(map.getZoom(),9))}
+$('#fLoc').onclick=async()=>{await locate(true);refreshAll()};
+
+/* ---------- radar: one still frame, the latest ---------- */
+let radarOn=true,radarLayer=null,radarHost='',radarFrame=null;
+async function loadRadar(){
+  const j=await getJSON('https://api.rainviewer.com/public/weather-maps.json',{cache:'no-store'});
+  const f=(j.radar?.past||[]).slice(-1)[0];if(!f)throw new Error('אין תמונה');
+  if(!radarFrame||radarFrame.path!==f.path){
+    if(radarLayer)map.removeLayer(radarLayer);
+    radarLayer=L.tileLayer(j.host+f.path+'/512/{z}/{x}/{y}/2/1_1.png',{pane:'radar',opacity:.75,tileSize:512,zoomOffset:-1,minZoom:1,maxNativeZoom:8,maxZoom:19,
+      attribution:'<a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Weather data by RainViewer</a>'});
+    if(radarOn)radarLayer.addTo(map);radarFrame=f}
+  ST.radar='תמונה מ-'+hm(new Date(f.time*1000))}
+$('#fRad').onclick=e=>{radarOn=!radarOn;e.currentTarget.classList.toggle('on',radarOn);if(radarLayer)radarOn?radarLayer.addTo(map):map.removeLayer(radarLayer)};
+
+/* ---------- weather at my spot ---------- */
+const WC={0:'בהיר',1:'כמעט בהיר',2:'מעונן חלקית',3:'מעונן',45:'ערפל',48:'ערפל',51:'טפטוף',53:'טפטוף',55:'טפטוף חזק',61:'גשם קל',63:'גשם',65:'גשם חזק',66:'גשם קופא',67:'גשם קופא',71:'שלג',73:'שלג',75:'שלג כבד',77:'שלג',80:'ממטרים',81:'ממטרים',82:'ממטרים עזים',85:'ממטרי שלג',86:'ממטרי שלג',95:'סופת רעמים',96:'סופת רעמים וברד',99:'סופת רעמים וברד'};
+async function loadWx(){
+  const j=await getJSON('https://api.open-meteo.com/v1/forecast?latitude='+S.lat.toFixed(3)+'&longitude='+S.lon.toFixed(3)+
+   '&current=temperature_2m,dew_point_2m,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,pressure_msl'+
+   '&hourly=wind_direction_700hPa,wind_speed_700hPa&minutely_15=precipitation&forecast_minutely_15=16&forecast_days=2&timezone=auto');
+  const c=j.current,hi=Math.max(0,j.hourly.time.findIndex(t=>t>=c.time.slice(0,13)));
+  S.from700=j.hourly.wind_direction_700hPa[hi];S.spd700=j.hourly.wind_speed_700hPa[hi];
+  S.cloudBase=Math.max(0,Math.round((c.temperature_2m-c.dew_point_2m)*125/50)*50);S.elev=Math.round(j.elevation??0);
+  $('#cLoc').textContent=(S.haveLoc?'📍 ':'')+'גובה '+S.elev+' מ׳';
+  const to=(S.from700+180)%360;
+  const cards=[['עכשיו',WC[c.weather_code]??'—'],['טמפרטורה',Math.round(c.temperature_2m)+'°'],
+    ['רוח / משבים',Math.round(c.wind_speed_10m)+' / '+Math.round(c.wind_gusts_10m)+' קמ״ש'],
+    ['בסיס העננים',c.cloud_cover>20?'~'+(S.cloudBase+S.elev)+' מ׳':'אין עננים'],['אתם בגובה',S.elev+' מ׳'],
+    ['העננים נעים',dirName(S.from700)+' ← '+dirName(to)],['מהירות העננים',Math.round(S.spd700)+' קמ״ש'],
+    ['כיסוי עננים',c.cloud_cover+'%'],['לחץ אוויר',Math.round(c.pressure_msl)+' hPa']];
+  $('#wxGrid').innerHTML=cards.map(([a,b])=>'<div class="card"><small>'+esc(a)+'</small><b>'+esc(b)+'</b></div>').join('');
+  const pr=j.minutely_15.precipitation,tm=j.minutely_15.time,mx=Math.max(1,...pr);
+  $('#bars').innerHTML=pr.map(v=>'<i style="height:'+Math.round(v/mx*100)+'%" title="'+v+' מ״מ"></i>').join('');
+  $('#barl').innerHTML='<span>'+esc(tm[0].slice(11,16))+'</span><span>'+esc(tm[tm.length-1].slice(11,16))+'</span>';
+  const k=pr.findIndex(v=>v>=0.1),eta=$('#eta'),go='העננים נעים מה'+esc(dirName(S.from700))+' אל ה'+esc(dirName(to))+' במהירות '+Math.round(S.spd700)+' קמ״ש. הקו הכתום במפה מראה מאיפה הם יגיעו אליכם.';
+  if(c.precipitation>0){eta.className='alert w';eta.innerHTML='<div class="big">יורד גשם עכשיו ☔</div>'+go}
+  else if(k>=0){eta.className='alert w';eta.innerHTML='<div class="big">גשם בעוד ~'+(k*15||'פחות מ-15')+' דק׳</div>'+go}
+  else{eta.className='alert';eta.innerHTML='<div class="big">אין גשם בארבע השעות הקרובות</div>'+go}
+  drawUpwind();updateCompassHint();ST.wx=hm(new Date())}
+
+/* ---------- cloud-motion arrows over the visible map (wind at ~3 km, where rain clouds ride) ---------- */
+let windOn=true;
+async function loadArrows(){arrows.clearLayers();if(!windOn)return;
+  const b=map.getBounds().pad(-0.08),N=4,la=[],lo=[];
+  for(let i=0;i<N;i++)for(let k=0;k<N;k++){la.push((b.getSouth()+(i+.5)*(b.getNorth()-b.getSouth())/N).toFixed(3));lo.push((b.getWest()+(k+.5)*(b.getEast()-b.getWest())/N).toFixed(3))}
+  let j=await getJSON('https://api.open-meteo.com/v1/forecast?latitude='+la.join(',')+'&longitude='+lo.join(',')+'&hourly=wind_direction_700hPa,wind_speed_700hPa&forecast_days=2&timezone=GMT');
+  if(!Array.isArray(j))j=[j];const hr=new Date().toISOString().slice(0,13);
+  j.forEach(p=>{const i=Math.max(0,p.hourly.time.findIndex(t=>t.startsWith(hr)));const d=p.hourly.wind_direction_700hPa[i],s=p.hourly.wind_speed_700hPa[i];if(d==null)return;
+    const to=(d+180)%360;
+    L.marker([p.latitude,p.longitude],{pane:'over',interactive:false,icon:L.divIcon({className:'',iconSize:[60,60],iconAnchor:[30,30],
+      html:`<div class="wa"><svg width="44" height="44" viewBox="0 0 44 44" style="transform:rotate(${to}deg)"><path d="M22 3 L33 18 H26 V41 H18 V18 H11 Z" fill="#ffd23f" stroke="#0c1a22" stroke-width="2" stroke-linejoin="round"/></svg><span>${Math.round(s)} קמ״ש</span></div>`})}).addTo(arrows)});
+  ST.wind=hm(new Date())}
+$('#fWnd').onclick=e=>{windOn=!windOn;e.currentTarget.classList.toggle('on',windOn);windOn?loadArrows().catch(()=>{}):arrows.clearLayers()};
+
+/* ---------- compass ---------- */
+let cmpOn=false;
+function onOri(e){let h=null;
+  if(typeof e.webkitCompassHeading==='number')h=e.webkitCompassHeading;else if(e.absolute&&e.alpha!=null)h=360-e.alpha;
+  if(h==null)return;h=(h+(screen.orientation?.angle||0))%360;
+  if(S.heading==null||Math.abs(((h-S.heading+540)%360)-180)>2){S.heading=h;drawCone();updateCompassHint()}}
+function updateCompassHint(){if(!cmpOn||S.heading==null||S.from700==null)return;
+  const diff=Math.round(((S.from700-S.heading+540)%360)-180);
+  const t=Math.abs(diff)<20?'👀 בדיוק לשם! העננים מגיעים מהכיוון שאתם מסתכלים אליו':'הסתובבו '+Math.abs(diff)+'° '+(diff>0?'ימינה':'שמאלה')+' כדי להסתכל אל העננים המתקרבים';
+  let n=$('#cmpHint');if(!n){n=document.createElement('div');n.id='cmpHint';n.className='alert w';$('#p-wx').prepend(n)}n.textContent='🧭 '+t}
+$('#fCmp').onclick=async e=>{const b=e.currentTarget;
+  if(cmpOn){cmpOn=false;b.classList.remove('on');removeEventListener('deviceorientationabsolute',onOri);removeEventListener('deviceorientation',onOri);S.heading=null;drawCone();$('#cmpHint')?.remove();return}
+  try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){if(await DeviceOrientationEvent.requestPermission()!=='granted')throw 0}}
+  catch(err){toast('אין הרשאה למצפן');return}
+  cmpOn=true;b.classList.add('on');
+  if('ondeviceorientationabsolute' in window)addEventListener('deviceorientationabsolute',onOri);else addEventListener('deviceorientation',onOri);
+  toast('החזיקו את הטלפון שטוח, והחרוט הצהוב יראה לאן אתם מסתכלים');
+  setTimeout(()=>{if(cmpOn&&S.heading==null)toast('במכשיר הזה אין מצפן זמין (במחשב אין מצפן)')},4000)};
+function toast(t){let n=$('#toast');if(!n){n=document.createElement('div');n.id='toast';n.className='alert w';n.style.cssText='position:fixed;z-index:950;top:calc(env(safe-area-inset-top) + 60px);inset-inline:76px 12px;margin:0';document.body.append(n)}
+  n.textContent=t;n.hidden=false;clearTimeout(n._t);n._t=setTimeout(()=>n.hidden=true,3500)}
+
+/* ---------- flights: loaded only on refresh (free tiers allow ~400-500 requests a day) ---------- */
+let plOn=true,plMk=new Map(),plData=[],sel=null;
+const lolKey=()=>store.get('lol','');
+const SRC=[
+  {n:'adsb.fi',u:(la,lo,r)=>`https://opendata.adsb.fi/api/v3/lat/${la}/lon/${lo}/dist/${r}`,h:()=>({}),p:j=>j.ac||j.aircraft},
+  {n:'adsb.lol',u:(la,lo,r)=>`https://api.adsb.lol/v2/point/${la}/${lo}/${r}`,h:()=>lolKey()?{'x-api-key':lolKey()}:{},p:j=>j.ac},
+  {n:'OpenSky',u:(la,lo,r)=>{const d=r/60,e=d/Math.cos(la*Math.PI/180);return `https://opensky-network.org/api/states/all?lamin=${(la-d).toFixed(3)}&lomin=${(lo-e).toFixed(3)}&lamax=${(+la+d).toFixed(3)}&lomax=${(+lo+e).toFixed(3)}`},h:()=>({}),
+   p:j=>(j.states||[]).map(s=>({hex:s[0],flight:s[1],lon:s[5],lat:s[6],alt_baro:s[8]?'ground':(s[7]??0)/0.3048,gs:(s[9]||0)*1.94384,track:s[10]}))}];
+function norm(a){return{id:a.hex,cs:(a.flight||a.r||a.hex||'').trim(),lat:a.lat,lon:a.lon,
+  alt:a.alt_baro==='ground'?0:Math.round((a.alt_baro??a.alt_geom??0)*0.3048),kmh:Math.round((a.gs||0)*1.852),trk:a.track||0,type:a.t||'',reg:a.r||''}}
+const altCol=m=>m<300?'#ff5d73':m<3000?'#ffb300':m<8000?'#1faa59':'#1e88e5';
+const plIcon=(p,on)=>L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,15],
+  html:`<svg width="30" height="30" viewBox="0 0 24 24" style="transform:rotate(${p.trk}deg)"><path d="M12 2c.8 0 1.3.8 1.3 1.8v5.4l7.7 4.6v2l-7.7-2.3v4.4l2.2 1.7V21L12 20l-3.5 1v-1.4l2.2-1.7v-4.4L3 15.8v-2l7.7-4.6V3.8C10.7 2.8 11.2 2 12 2z" fill="${altCol(p.alt)}" stroke="${on?'#000':'#fff'}" stroke-width="${on?1.8:1}"/></svg>`});
+async function loadPlanes(){if(!plOn)return;
+  const c=map.getCenter(),b=map.getBounds(),r=Math.min(250,Math.max(15,Math.round(distKm(c.lat,c.lng,b.getNorth(),b.getEast())/1.852)));
+  const errs=[];
+  for(const s of SRC){try{const j=await getJSON(s.u(c.lat.toFixed(3),c.lng.toFixed(3),r),{headers:s.h()});
+      plData=(s.p(j)||[]).map(norm).filter(p=>p.lat!=null&&p.lon!=null);
+      $('#flSrc').textContent='מקור: '+s.n+(errs.length?' (נכשלו קודם: '+errs.join(', ')+')':'');
+      ST.pl=plData.length+' מטוסים מ-'+s.n+' ב-'+hm(new Date());renderPlanes();return}
+    catch(e){errs.push(s.n+': '+(e.code===429?'נגמרה המכסה היומית':e.code===403?'חסום':e.message))}}
+  ST.pl='נכשל';$('#flSrc').textContent='כל מקורות הטיסות נכשלו: '+errs.join(' · ');
+  $('#flSel').className='alert e';$('#flSel').textContent='לא הצלחתי להביא טיסות. הסיבה המדויקת כתובה למטה.'}
+function renderPlanes(){const seen=new Set();
+  plData.forEach(p=>{seen.add(p.id);let m=plMk.get(p.id);
+    if(!m){m=L.marker([p.lat,p.lon],{pane:'over'}).on('click',()=>{sel=p.id;renderPlanes();tabTo('fl')});m.bindTooltip('',{direction:'right',className:'lbl'});m.addTo(map);plMk.set(p.id,m)}
+    m.setLatLng([p.lat,p.lon]).setIcon(plIcon(p,p.id===sel)).setTooltipContent(esc(p.cs)+' · '+p.alt+' מ׳')});
+  for(const[id,m]of plMk)if(!seen.has(id)){map.removeLayer(m);plMk.delete(id)}
+  const near=plData.map(p=>({...p,d:distKm(S.lat,S.lon,p.lat,p.lon)})).sort((a,b)=>a.d-b.d).slice(0,12);
+  $('#flList').innerHTML=near.map(p=>`<li data-id="${esc(p.id)}"><span><b>${esc(p.cs)}</b> ${esc(p.type)}</span><span>${Math.round(p.d)} ק״מ · ${p.alt.toLocaleString('he-IL')} מ׳</span></li>`).join('')||'<li>אין מטוסים בתחום המפה</li>';
+  if(sel)selInfo();else{$('#flSel').className='alert';$('#flSel').textContent='לחצו על מטוס במפה כדי לגלות לאן הוא טס, ואם הוא מעל העננים או מתחתם.'}}
+$('#flList').onclick=e=>{const li=e.target.closest('li[data-id]');if(!li)return;sel=li.dataset.id;const p=plData.find(x=>x.id===sel);if(p)map.panTo([p.lat,p.lon]);renderPlanes()};
+function selInfo(){const p=plData.find(x=>x.id===sel);if(!p)return;const base=S.cloudBase==null?null:S.cloudBase+S.elev;let cl='';
+  if(p.alt===0)cl='המטוס על הקרקע 🛬';
+  else if(base!=null)cl=p.alt<base?'☁ המטוס <b>מתחת</b> לעננים: אולי אפשר לראות אותו!':p.alt<base+3000?'☁ המטוס כנראה <b>בתוך</b> העננים, הטייסים רואים רק לבן':'☀ המטוס <b>מעל</b> העננים, שם יש שמש!';
+  $('#flSel').className='alert';
+  $('#flSel').innerHTML=`<div class="big">${esc(p.cs)}</div>${esc(p.type)} ${esc(p.reg)}<br>גובה <b>${p.alt.toLocaleString('he-IL')} מ׳</b> · מהירות <b>${p.kmh} קמ״ש</b> · טס ל${esc(dirName(p.trk))}<br>${cl}<br><a href="https://globe.adsbexchange.com/?icao=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">פרטים נוספים על הטיסה</a>`}
+$('#fPl').onclick=e=>{plOn=!plOn;e.currentTarget.classList.toggle('on',plOn);if(!plOn){plMk.forEach(m=>map.removeLayer(m));plMk.clear()}else loadPlanes()};
+$('#lolKey').value=lolKey();$('#lolSave').onclick=()=>{store.set('lol',$('#lolKey').value.trim());toast('נשמר')};
+
+/* ---------- refresh: only when you press the button ---------- */
+async function refreshAll(){const b=$('#fRef');if(b.classList.contains('spin'))return;b.classList.add('spin');
+  await locate(false);
+  const jobs=[['radar',loadRadar],['wx',loadWx],['wind',loadArrows],['pl',loadPlanes]].map(([k,f])=>f().catch(e=>{ST[k]='נכשל ('+(e.message||e)+')'}));
+  await Promise.all(jobs);status();lastRef=Date.now();age();b.classList.remove('spin')}
+function age(){if(!lastRef)return;const m=Math.floor((Date.now()-lastRef)/60000);$('#cAge').textContent=m<1?'עודכן עכשיו':'עודכן לפני '+m+' דק׳';
+  $('#cAge').style.borderColor=m>=10?'var(--bolt)':''}
+setInterval(age,30000);
+$('#fRef').onclick=refreshAll;
+
+/* ---------- traffic ---------- */
+let ttLayer=null;$('#ttKey').value=store.get('tt','');
+$('#ttSave').onclick=()=>{store.set('tt',$('#ttKey').value.trim());toast('נשמר. לחצו על "רכב" כדי להציג פקקים')};
+$('#fTr').onclick=e=>{const k=store.get('tt','');
+  if(ttLayer){map.removeLayer(ttLayer);ttLayer=null;e.currentTarget.classList.remove('on');return}
+  if(!k){openWaze();return}
+  ttLayer=L.tileLayer('https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key='+encodeURIComponent(k),{pane:'over',opacity:.85,maxZoom:19}).addTo(map);e.currentTarget.classList.add('on')};
+function openWaze(){const c=map.getCenter();$('#wzFrame').src=`https://embed.waze.com/iframe?zoom=12&lat=${c.lat.toFixed(4)}&lon=${c.lng.toFixed(4)}&pin=0`;$('#wz').classList.add('on')}
+$('#openWaze').onclick=openWaze;$('#wzClose').onclick=()=>$('#wz').classList.remove('on');
+
+/* ---------- missions ---------- */
+const MS=['לעלות למקום גבוה ולמצוא את כיוון העננים במצפן','לזהות על המכ״ם את הענן הכי גשום שמתקרב','לנחש תוך כמה דקות יתחיל הגשם, ולבדוק אם צדקתם',
+ 'למצוא מטוס שטס מתחת לעננים ולראות אותו בשמיים','למצוא מטוס שטס מעל העננים','למדוד כמה רחוק היה ברק בעזרת מד הברק-רעם',
+ 'לראות קשת בענן אחרי הגשם','למצוא את הכביש הכי פקוק במפת התנועה','לזהות ענן שנראה כמו חיה','ללחוץ רענון אחרי 10 דקות ולראות כמה הגשם זז במפה'];
+let done=store.get('ms',[]);
+function drawMs(){$('#missions').innerHTML='<div class="note">משימות צייד סערות: '+done.length+' מתוך '+MS.length+'</div>'+MS.map((m,i)=>`<label class="chk"><input type="checkbox" data-i="${i}" ${done.includes(i)?'checked':''}>${esc(m)}</label>`).join('')}
+$('#missions').onchange=e=>{const i=+e.target.dataset.i;done=e.target.checked?[...done,i]:done.filter(x=>x!==i);store.set('ms',done);drawMs();if(done.length===MS.length)toast('🏆 אתם ציידי סערות אמיתיים!')};
+$('#msReset').onclick=()=>{done=[];store.set('ms',done);drawMs()};drawMs();
+let t0=null,logT=store.get('thunder',[]);
+function drawLog(){$('#tLog').innerHTML=logT.slice(-5).reverse().map(l=>`<li><span>${esc(l.at)}</span><span>${esc(l.s)} שנ׳ → <b>${esc(l.km)} ק״מ</b></span></li>`).join('')}
+$('#flash').onclick=()=>{t0=performance.now();$('#boom').disabled=false;$('#tVal').textContent='סופרים…'};
+$('#boom').onclick=()=>{if(t0==null)return;const s=(performance.now()-t0)/1000,km=(s*0.343).toFixed(1);t0=null;$('#boom').disabled=true;
+  $('#tVal').textContent=km+' ק״מ';logT.push({at:hm(new Date()),s:s.toFixed(1),km});store.set('thunder',logT.slice(-20));drawLog();
+  if(km<3)toast('⚠ הברק קרוב מאוד! היכנסו למבנה או לרכב סגור')};drawLog();
+
+/* ---------- sheet & tabs ---------- */
+function tabTo(t){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));$('#sheet').classList.remove('min')}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>tabTo(b.dataset.t));
+$('#grip').onclick=()=>$('#sheet').classList.toggle('min');
+
+drawRings();locate(true).then(refreshAll);
+}
+</script>
+</body>
+</html>
