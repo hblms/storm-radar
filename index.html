@@ -267,7 +267,7 @@ function showLocHelp(r){const h=$('#locHelp');let tip;
   let framed=false;try{framed=window.self!==window.top}catch(e){framed=true}
   if(framed)tip='הדף פתוח בתוך חלון תצוגה (למשל בתוך אפליקציית Claude), ושם הדפדפן חוסם מיקום לגמרי ולא שואל. פתחו את הקובץ בדפדפן רגיל (Chrome / Safari).';
   else if(location.protocol==='file:')tip='הדף נפתח כקובץ מקומי. Chrome במחשב בדרך כלל ישאל אישור, אבל Safari וטלפונים חוסמים מיקום בקבצים מקומיים. הפתרון הבטוח: לפתוח דרך קישור https.';
-  else if(r.code===1)tip='המיקום נחסם. לחצו על סמל המנעול ליד כתובת האתר → הרשאות → מיקום → אפשר, ואז על הכפתור כאן.';
+  else if(r.code===1)tip='אם אין שורת כתובת למעלה, הדף פתוח בתוך אפליקציה אחרת (למשל Claude או מנהל קבצים), והיא חוסמת מיקום בלי לשאול. צריך לפתוח את הדף ב-Chrome דרך קישור https. אם יש שורת כתובת: לחצו על הסמל שמשמאל לכתובת (ב-Chrome זה סמל של שני מחוונים) → הרשאות → מיקום → אפשר, ואז על הכפתור כאן.';
   else tip='המכשיר לא הצליח לקבוע מיקום (אולי GPS כבוי). הפעילו שירותי מיקום ונסו שוב.';
   h.innerHTML='<b>⚠ '+esc(r.err)+'</b><br>'+esc(tip)+'<div class="row" style="margin-top:8px"><button class="btn y" id="locAsk">📍 בקשו אישור מיקום</button></div>';
   h.hidden=false;
