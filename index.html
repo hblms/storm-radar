@@ -441,13 +441,17 @@ async function loadPlanes(){if(!plOn)return;
   $('#flSel').className='alert e';$('#flSel').textContent='לא הצלחתי להביא טיסות. הסיבה המדויקת כתובה למטה.'}
 function renderPlanes(){const seen=new Set();
   plData.forEach(p=>{seen.add(p.id);let m=plMk.get(p.id);
-    if(!m){m=L.marker([p.lat,p.lon],{pane:'over'}).on('click',()=>{sel=p.id;renderPlanes();tabTo('fl')});m.bindTooltip('',{direction:'right',className:'lbl'});m.addTo(map);plMk.set(p.id,m)}
+    if(!m){m=L.marker([p.lat,p.lon],{pane:'over'}).on('click',()=>{sel=p.id;tabTo('fl');renderPlanes();focusPlane()});m.bindTooltip('',{direction:'right',className:'lbl'});m.addTo(map);plMk.set(p.id,m)}
     m.setLatLng([p.lat,p.lon]).setIcon(plIcon(p,p.id===sel)).setTooltipContent(esc(p.cs)+' · '+p.alt+' מ׳')});
   for(const[id,m]of plMk)if(!seen.has(id)){map.removeLayer(m);plMk.delete(id)}
   const near=plData.map(p=>({...p,d:distKm(S.lat,S.lon,p.lat,p.lon)})).sort((a,b)=>a.d-b.d).slice(0,12);
   $('#flList').innerHTML=near.map(p=>`<li data-id="${esc(p.id)}"><span><b>${esc(p.cs)}</b> ${esc(p.type)}</span><span>${Math.round(p.d)} ק״מ · ${p.alt.toLocaleString('he-IL')} מ׳</span></li>`).join('')||'<li>אין מטוסים בתחום המפה</li>';
-  if(sel)selInfo();else{$('#flSel').className='alert';$('#flSel').textContent='לחצו על מטוס במפה כדי לגלות לאן הוא טס, ואם הוא מעל העננים או מתחתם.'}}
-$('#flList').onclick=e=>{const li=e.target.closest('li[data-id]');if(!li)return;sel=li.dataset.id;const p=plData.find(x=>x.id===sel);if(p)map.panTo([p.lat,p.lon]);renderPlanes()};
+  if(sel){selInfo();if(!plData.some(x=>x.id===sel)){sel=null}}else{$('#flSel').className='alert';$('#flSel').textContent='לחצו על מטוס במפה כדי לגלות לאן הוא טס, ואם הוא מעל העננים או מתחתם.'}}
+$('#flList').onclick=e=>{const li=e.target.closest('li[data-id]');if(!li)return;sel=li.dataset.id;const p=plData.find(x=>x.id===sel);renderPlanes();focusPlane()};
+/* center the selected plane in the part of the map that the panel doesn't cover */
+function focusPlane(){const p=plData.find(x=>x.id===sel);if(!p)return;
+  const sh=$('#sheet'),cover=sh.classList.contains('hide')?0:sh.offsetHeight,z=Math.max(map.getZoom(),9);
+  const pt=map.project([p.lat,p.lon],z).add([0,cover/2]);map.setView(map.unproject(pt,z),z,{animate:true})}
 function selInfo(){const p=plData.find(x=>x.id===sel);if(!p)return;const base=S.cloudBase==null?null:S.cloudBase+S.elev;let cl='';
   if(p.alt===0)cl='המטוס על הקרקע 🛬';
   else if(base!=null)cl=p.alt<base?'☁ המטוס <b>מתחת</b> לעננים: אולי אפשר לראות אותו!':p.alt<base+3000?'☁ המטוס כנראה <b>בתוך</b> העננים, הטייסים רואים רק לבן':'☀ המטוס <b>מעל</b> העננים, שם יש שמש!';
