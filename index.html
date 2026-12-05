@@ -80,6 +80,7 @@ body.focus .top{background:none}
 .legend div{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .legend i{width:16px;height:12px;border-radius:3px;flex:none;border:1px solid #0004}
 .legend.off{display:none}
+.plph img{display:block;width:100%;max-height:150px;object-fit:cover;border-radius:10px;margin-bottom:2px;background:#0f2029}
 #boltRes b{white-space:normal;font-size:17px}
 .dirs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
 .dirs .btn{padding:0 4px;font-size:14px}
@@ -494,12 +495,25 @@ const airDetail=new Map();
 const icaoPfx=cs=>/^[A-Z]{3}\d/.test(cs)?cs.slice(0,3):'';
 function airlineOf(p){const d=airDetail.get(p.id);const x=d&&(d.airline?.name||d.flight?.airline?.name||d.current?.airline?.name||d.airline_name||(typeof d.airline==='string'&&d.airline.length>3?d.airline:'')||d.operator?.name||(typeof d.operator==='string'?d.operator:''));
   const pf=icaoPfx(p.cs);return{name:x||AIRL[pf]||'',code:pf}}
+/* aircraft photo from Planespotters.net (free, no key). Their terms: show the photographer and link to the photo page. */
+const photoCache=new Map();
+function photoHTML(id){const ph=photoCache.get(id);
+  if(ph===undefined)return '<div class="note">טוען תמונה…</div>';if(!ph)return '';
+  return `<a href="${esc(ph.link)}" target="_blank" rel="noopener" class="plph"><img src="${esc(ph.src)}" alt="תמונה של המטוס" loading="lazy"></a><div class="note" style="margin:2px 0 6px">© ${esc(ph.by)} / Planespotters.net</div>`}
+async function loadPhoto(p){if(photoCache.has(p.id))return;
+  const tries=[`https://api.planespotters.net/pub/photos/hex/${encodeURIComponent(p.id)}`];
+  if(p.reg)tries.push(`https://api.planespotters.net/pub/photos/reg/${encodeURIComponent(p.reg)}`);
+  let found=null;
+  for(const u of tries){for(const url of[u,PROXY+u]){try{const j=await getJSON(url,{credentials:'omit'});const f=(j.photos||[])[0];
+        if(f){found={src:f.thumbnail_large?.src||f.thumbnail?.src,link:f.link,by:f.photographer||''}}break}catch(e){}}
+    if(found)break}
+  photoCache.set(p.id,found&&found.src?found:null);if(sel===p.id){const n=$('#plPhoto');if(n)n.innerHTML=photoHTML(p.id)}}
 function selInfo(){const p=plData.find(x=>x.id===sel);if(!p)return;const base=S.cloudBase==null?null:S.cloudBase+S.elev;let cl='';
   if(p.alt===0)cl='המטוס על הקרקע 🛬';
   else if(base!=null)cl=p.alt<base?'☁ המטוס <b>מתחת</b> לעננים: אולי אפשר לראות אותו!':p.alt<base+3000?'☁ המטוס כנראה <b>בתוך</b> העננים, הטייסים רואים רק לבן':'☀ המטוס <b>מעל</b> העננים, שם יש שמש!';
   $('#flSel').className='alert';
-  const al=airlineOf(p);
-  $('#flSel').innerHTML=`<div class="row" style="gap:10px">${al.code?`<img src="https://planedata.io/logo/${encodeURIComponent(al.code)}.svg" alt="" width="40" height="40" style="border-radius:8px;background:#fff;padding:3px" onerror="this.remove()">`:''}<div><div class="big">${esc(p.cs)}</div>${al.name?`<b style="font-size:17px">${esc(al.name)}</b>`:''}</div></div>${esc(p.type)} ${esc(p.reg)}${p.from||p.to?'<br>✈ '+esc(p.from||'?')+' ← '+esc(p.to||'?'):''}<br>גובה <b>${p.alt.toLocaleString('he-IL')} מ׳</b> · מהירות <b>${p.kmh} קמ״ש</b> · טס ל${esc(dirName(p.trk))}<br>${cl}<br><div class="note" id="trkNote">${esc(trkMsg)}</div><a href="https://globe.adsbexchange.com/?icao=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">פרטים נוספים על הטיסה</a>`}
+  const al=airlineOf(p);loadPhoto(p).catch(()=>{});
+  $('#flSel').innerHTML=`<div id="plPhoto">${photoHTML(p.id)}</div><div class="row" style="gap:10px">${al.code?`<img src="https://planedata.io/logo/${encodeURIComponent(al.code)}.svg" alt="" width="40" height="40" style="border-radius:8px;background:#fff;padding:3px" onerror="this.remove()">`:''}<div><div class="big">${esc(p.cs)}</div>${al.name?`<b style="font-size:17px">${esc(al.name)}</b>`:''}</div></div>${esc(p.type)} ${esc(p.reg)}${p.from||p.to?'<br>✈ '+esc(p.from||'?')+' ← '+esc(p.to||'?'):''}<br>גובה <b>${p.alt.toLocaleString('he-IL')} מ׳</b> · מהירות <b>${p.kmh} קמ״ש</b> · טס ל${esc(dirName(p.trk))}<br>${cl}<br><div class="note" id="trkNote">${esc(trkMsg)}</div><a href="https://globe.adsbexchange.com/?icao=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">פרטים נוספים על הטיסה</a>`}
 $('#fPl').onclick=e=>{plOn=!plOn;e.currentTarget.classList.toggle('on',plOn);if(!plOn){plMk.forEach(m=>map.removeLayer(m));plMk.clear()}else loadPlanes()};
 
 /* ---------- refresh: only when you press the button ---------- */
