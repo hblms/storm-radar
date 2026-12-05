@@ -10,7 +10,7 @@
 <style>
 /* VOICE: מכשיר שטח של צייד סערות, משחקי ומסקרן לילדים
    IDEA: מסך מכ"ם + מצפן מעל מפה אמיתית
-   PICTURE: המפה עצמה: גשם, חיצי תנועת העננים וחרוט מבט
+   PICTURE: המפה עצמה: גשם, חיצי תנועת העננים, מטוסים וחרוט מבט
    COLOUR/TYPE: פאנלים בצפחה כהה, תכלת גשם, צהוב ברק; Rubik
    LAYOUT: מפה במסך מלא, פס עליון, כפתורים בצד, מגירה תחתונה */
 :root{--bg:#0c1a22;--panel:#13262f;--line:#24414d;--ink:#e8f3f6;--dim:#93b0ba;--rain:#4fc3f7;--bolt:#ffd23f;--hot:#ff5d73}
@@ -114,6 +114,7 @@ body.focus .top{background:none}
   <button class="fab" id="fCmp" title="מצב מצפן" aria-label="מצב מצפן"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor"/></svg></button>
   <button class="fab on" id="fRad" title="מכ״ם גשם">גשם</button>
   <button class="fab on" id="fWnd" title="חיצי עננים">חיצים</button>
+  <button class="fab on" id="fPl" title="טיסות">✈</button>
 </div>
 
 <div class="legend" id="legend" aria-label="מקרא מכ״ם">
@@ -129,6 +130,7 @@ body.focus .top{background:none}
   <button class="grip" id="grip" aria-label="הגדל או הקטן"></button>
   <div class="tabs" role="tablist">
     <button class="tab on" data-t="wx">מזג אוויר</button>
+    <button class="tab" data-t="fl">טיסות</button>
     <button class="tab" data-t="ms">⚡ ברק ורעם</button>
   </div>
   <div class="body">
@@ -152,6 +154,11 @@ body.focus .top{background:none}
       <p class="note">מכ״ם: RainViewer (מתעדכן כל 10 דק׳, חד עד זום ארצי) · תחזית וחיצי עננים: Open-Meteo. מכ״ם מפורט של ישראל: <a href="https://ims.gov.il/he/radar" target="_blank" rel="noopener">השירות המטאורולוגי</a>.</p>
     </section>
 
+    <section class="pane" id="p-fl">
+      <div id="flSel" class="alert">לחצו על מטוס במפה כדי לגלות לאן הוא טס, ואם הוא מעל העננים או מתחתם.</div>
+      <ul class="list" id="flList"></ul>
+      <p class="note" id="flSrc">—</p>
+    </section>
 
     <section class="pane" id="p-ms">
       <div class="card" style="margin:6px 0 10px">
@@ -183,8 +190,8 @@ const DIRS=['צפון','צפון-מזרח','מזרח','דרום-מזרח','דר�
 const dirName=d=>DIRS[Math.round(((d%360)+360)%360/45)%8];
 const hm=d=>d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
 const S={lat:31.77,lon:35.21,haveLoc:false,heading:null,cloudBase:null,from700:null,spd700:null,elev:0};
-const ST={radar:'—',wx:'—',wind:'—'};let lastRef=null;
-function status(){$('#live').textContent='עדכון אחרון · מכ״ם: '+ST.radar+' · תחזית: '+ST.wx+' · חיצים: '+ST.wind+' · עננים: '+(ST.cells||'—')}
+const ST={radar:'—',wx:'—',wind:'—',pl:'—'};let lastRef=null;
+function status(){$('#live').textContent='עדכון אחרון · מכ״ם: '+ST.radar+' · תחזית: '+ST.wx+' · חיצים: '+ST.wind+' · עננים: '+(ST.cells||'—')+' · טיסות: '+ST.pl}
 async function getJSON(url,opt={}){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
   try{const r=await fetch(url,{...opt,signal:ctl.signal});if(!r.ok){const e=new Error('HTTP '+r.status);e.code=r.status;throw e}return await r.json()}
   catch(e){if(e.name==='AbortError')throw new Error('אין תשובה (timeout)');if(e instanceof TypeError)throw new Error('נחסם (רשת/CORS)');throw e}
@@ -402,11 +409,56 @@ $('#fCmp').onclick=async e=>{const b=e.currentTarget;
 function toast(t){let n=$('#toast');if(!n){n=document.createElement('div');n.id='toast';n.className='alert w';n.style.cssText='position:fixed;z-index:950;top:calc(env(safe-area-inset-top) + 60px);inset-inline:76px 12px;margin:0';document.body.append(n)}
   n.textContent=t;n.hidden=false;clearTimeout(n._t);n._t=setTimeout(()=>n.hidden=true,3500)}
 
+/* ---------- flights: loaded only on refresh (free tiers allow ~400-500 requests a day) ---------- */
+let plOn=true,plMk=new Map(),plData=[],sel=null;
+/* planedata.io sends a CORS header and needs no key (120 requests/min per user), so the page can read it directly.
+   It returns every aircraft worldwide in the OpenSky layout plus registration, type, origin and destination.
+   Backup: adsb.lol / adsb.fi send no CORS header, so they go through proxy.cors.dev (free, no signup). */
+const PROXY='https://proxy.cors.dev/';
+const osky=(rows,box)=>(rows||[]).filter(s=>s[6]!=null&&s[5]!=null&&(!box||(s[6]>=box.s&&s[6]<=box.n&&s[5]>=box.w&&s[5]<=box.e)))
+  .map(s=>({hex:s[0],flight:s[1],lon:s[5],lat:s[6],alt_baro:s[8]?'ground':(s[7]??s[13]??0)/0.3048,gs:(s[9]||0)*1.94384,track:s[10],r:s[17]||'',t:s[18]||'',from:s[19]||'',to:s[20]||''}));
+const SRC=[
+  {n:'planedata.io',u:()=>'https://planedata.io/api/states/all',p:(j,box)=>osky(j.states,box)},
+  {n:'adsb.lol (דרך cors.dev)',u:(la,lo,r)=>`${PROXY}https://api.adsb.lol/v2/point/${la}/${lo}/${r}`,p:j=>j.ac},
+  {n:'adsb.fi (דרך cors.dev)',u:(la,lo,r)=>`${PROXY}https://opendata.adsb.fi/api/v3/lat/${la}/lon/${lo}/dist/${r}`,p:j=>j.ac||j.aircraft}];
+function norm(a){return{id:a.hex,cs:(a.flight||a.r||a.hex||'').trim(),lat:a.lat,lon:a.lon,
+  alt:a.alt_baro==='ground'?0:Math.round((a.alt_baro??a.alt_geom??0)*0.3048),kmh:Math.round((a.gs||0)*1.852),trk:a.track||0,type:a.t||'',reg:a.r||'',from:a.from||'',to:a.to||''}}
+const altCol=m=>m<300?'#ff5d73':m<3000?'#ffb300':m<8000?'#1faa59':'#1e88e5';
+const plIcon=(p,on)=>L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,15],
+  html:`<svg width="30" height="30" viewBox="0 0 24 24" style="transform:rotate(${p.trk}deg)"><path d="M12 2c.8 0 1.3.8 1.3 1.8v5.4l7.7 4.6v2l-7.7-2.3v4.4l2.2 1.7V21L12 20l-3.5 1v-1.4l2.2-1.7v-4.4L3 15.8v-2l7.7-4.6V3.8C10.7 2.8 11.2 2 12 2z" fill="${altCol(p.alt)}" stroke="${on?'#000':'#fff'}" stroke-width="${on?1.8:1}"/></svg>`});
+async function loadPlanes(){if(!plOn)return;
+  const c=map.getCenter(),b=map.getBounds(),r=Math.min(250,Math.max(15,Math.round(distKm(c.lat,c.lng,b.getNorth(),b.getEast())/1.852)));
+  const errs=[];
+  const box={s:b.getSouth(),n:b.getNorth(),w:b.getWest(),e:b.getEast()};
+  const last=store.get('plsrc',null),order=[...SRC].sort((x,y)=>(y.n===last)-(x.n===last));
+  for(const s of order){try{const j=await getJSON(s.u(c.lat.toFixed(3),c.lng.toFixed(3),r),{credentials:'omit'});
+      const list=s.p(j,box);if(!Array.isArray(list))throw new Error('תשובה לא צפויה');
+      plData=list.map(norm).filter(p=>p.lat!=null&&p.lon!=null);store.set('plsrc',s.n);
+      $('#flSrc').textContent='מקור: '+s.n+(errs.length?' · נכשלו קודם: '+errs.join(' · '):'');
+      ST.pl=plData.length+' מטוסים מ-'+s.n+' ב-'+hm(new Date());renderPlanes();return}
+    catch(e){errs.push(s.n+': '+(e.code===429?'נגמרה המכסה':e.code===403?'חסום':e.message))}}
+  ST.pl='נכשל';$('#flSrc').textContent='כל מקורות הטיסות נכשלו: '+errs.join(' · ');
+  $('#flSel').className='alert e';$('#flSel').textContent='לא הצלחתי להביא טיסות. הסיבה המדויקת כתובה למטה.'}
+function renderPlanes(){const seen=new Set();
+  plData.forEach(p=>{seen.add(p.id);let m=plMk.get(p.id);
+    if(!m){m=L.marker([p.lat,p.lon],{pane:'over'}).on('click',()=>{sel=p.id;renderPlanes();tabTo('fl')});m.bindTooltip('',{direction:'right',className:'lbl'});m.addTo(map);plMk.set(p.id,m)}
+    m.setLatLng([p.lat,p.lon]).setIcon(plIcon(p,p.id===sel)).setTooltipContent(esc(p.cs)+' · '+p.alt+' מ׳')});
+  for(const[id,m]of plMk)if(!seen.has(id)){map.removeLayer(m);plMk.delete(id)}
+  const near=plData.map(p=>({...p,d:distKm(S.lat,S.lon,p.lat,p.lon)})).sort((a,b)=>a.d-b.d).slice(0,12);
+  $('#flList').innerHTML=near.map(p=>`<li data-id="${esc(p.id)}"><span><b>${esc(p.cs)}</b> ${esc(p.type)}</span><span>${Math.round(p.d)} ק״מ · ${p.alt.toLocaleString('he-IL')} מ׳</span></li>`).join('')||'<li>אין מטוסים בתחום המפה</li>';
+  if(sel)selInfo();else{$('#flSel').className='alert';$('#flSel').textContent='לחצו על מטוס במפה כדי לגלות לאן הוא טס, ואם הוא מעל העננים או מתחתם.'}}
+$('#flList').onclick=e=>{const li=e.target.closest('li[data-id]');if(!li)return;sel=li.dataset.id;const p=plData.find(x=>x.id===sel);if(p)map.panTo([p.lat,p.lon]);renderPlanes()};
+function selInfo(){const p=plData.find(x=>x.id===sel);if(!p)return;const base=S.cloudBase==null?null:S.cloudBase+S.elev;let cl='';
+  if(p.alt===0)cl='המטוס על הקרקע 🛬';
+  else if(base!=null)cl=p.alt<base?'☁ המטוס <b>מתחת</b> לעננים: אולי אפשר לראות אותו!':p.alt<base+3000?'☁ המטוס כנראה <b>בתוך</b> העננים, הטייסים רואים רק לבן':'☀ המטוס <b>מעל</b> העננים, שם יש שמש!';
+  $('#flSel').className='alert';
+  $('#flSel').innerHTML=`<div class="big">${esc(p.cs)}</div>${esc(p.type)} ${esc(p.reg)}${p.from||p.to?'<br>✈ '+esc(p.from||'?')+' ← '+esc(p.to||'?'):''}<br>גובה <b>${p.alt.toLocaleString('he-IL')} מ׳</b> · מהירות <b>${p.kmh} קמ״ש</b> · טס ל${esc(dirName(p.trk))}<br>${cl}<br><a href="https://globe.adsbexchange.com/?icao=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">פרטים נוספים על הטיסה</a>`}
+$('#fPl').onclick=e=>{plOn=!plOn;e.currentTarget.classList.toggle('on',plOn);if(!plOn){plMk.forEach(m=>map.removeLayer(m));plMk.clear()}else loadPlanes()};
 
 /* ---------- refresh: only when you press the button ---------- */
 async function refreshAll(){const b=$('#fRef');if(b.classList.contains('spin'))return;b.classList.add('spin');
   await locate(false);
-  const jobs=[['radar',loadRadar],['wx',loadWx],['wind',loadArrows]].map(([k,f])=>f().catch(e=>{ST[k]='נכשל ('+(e.message||e)+')'}));
+  const jobs=[['radar',loadRadar],['wx',loadWx],['wind',loadArrows],['pl',loadPlanes]].map(([k,f])=>f().catch(e=>{ST[k]='נכשל ('+(e.message||e)+')'}));
   await Promise.all(jobs);
   try{await loadCells()}catch(e){ST.cells='נכשל ('+e.message+')'}
   status();lastRef=Date.now();age();b.classList.remove('spin')}
