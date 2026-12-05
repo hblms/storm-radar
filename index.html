@@ -17,7 +17,8 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow:hidden}
 #map{position:fixed;inset:0;background:#dfe6e9}
-.leaflet-container{font-family:inherit}
+.leaflet-container{font-family:inherit;direction:ltr}
+.leaflet-tooltip,.wa{direction:rtl}
 .top{position:fixed;top:0;inset-inline:0;z-index:500;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;display:flex;gap:8px;align-items:center;background:linear-gradient(#0c1a22f2,#0c1a2200)}
 .top h1{margin:0;font-size:20px;font-weight:800;white-space:nowrap}
 .top h1 b{color:var(--bolt)}
@@ -73,6 +74,26 @@ a{color:var(--rain)}
 .maps{display:flex;gap:6px;margin:4px 0 8px}
 .maps .btn{flex:1}
 .maps .btn.on{background:var(--ink);color:var(--bg)}
+.sheet.hide{transform:translateY(110%);pointer-events:none}
+.sheet{transition:max-height .25s,transform .25s}
+.showp{position:fixed;z-index:610;bottom:calc(env(safe-area-inset-bottom) + 14px);left:50%;transform:translateX(-50%);display:none;min-height:46px;border-radius:99px;border:1px solid var(--line);background:#13262ff2;color:var(--ink);font:600 15px Rubik,sans-serif;padding:0 20px;box-shadow:0 2px 10px #0006;cursor:pointer}
+body.focus .showp{display:block}
+body.focus .leaflet-tile-pane{filter:grayscale(.85) brightness(1.08) contrast(.9)}
+body.focus .top{background:none}
+.legend{position:fixed;z-index:500;inset-inline-end:12px;top:calc(env(safe-area-inset-top) + 56px);background:#13262feb;border:1px solid var(--line);border-radius:12px;padding:6px 8px;font-size:12px;display:grid;gap:3px}
+.legend div{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.legend i{width:16px;height:12px;border-radius:3px;flex:none;border:1px solid #0004}
+.legend.off{display:none}
+.legend{cursor:pointer}.legend.sm div{font-size:0;gap:0}.legend.sm{padding:5px}
+.cell{border-radius:8px;border:0;box-shadow:0 1px 4px #0006;font:700 12px/1.25 Rubik,sans-serif;padding:3px 7px;white-space:nowrap;color:#fff;background:#0c1a22e6;text-align:center}
+.cell.hit{background:#ffd23f;color:#14210f;font-size:13px}
+.cell.now{background:#ff5d73}
+.cell small{display:block;font-weight:500;font-size:11px;opacity:.9}
+.leaflet-tooltip.cell::before{display:none}
+.search{display:flex;gap:6px;margin:4px 0 8px}
+.search input{flex:1}
+.res{list-style:none;margin:0 0 8px;padding:0}
+.res li{padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer}
 @media (prefers-reduced-motion:reduce){.sheet{transition:none}.fab.ref.spin svg{animation:none}}
 </style>
 </head>
@@ -86,6 +107,7 @@ a{color:var(--rain)}
 
 <div class="fabs">
   <button class="fab ref" id="fRef" title="רענון" aria-label="רענון כל הנתונים"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+  <button class="fab" id="fFoc" title="מפה בלבד" aria-label="מפה בלבד"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <button class="fab" id="fLoc" title="למיקום שלי" aria-label="למיקום שלי"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="fab" id="fCmp" title="מצב מצפן" aria-label="מצב מצפן"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor"/></svg></button>
   <button class="fab on" id="fRad" title="מכ״ם גשם">גשם</button>
@@ -93,6 +115,15 @@ a{color:var(--rain)}
   <button class="fab on" id="fPl" title="טיסות">✈</button>
   <button class="fab" id="fTr" title="תנועה">רכב</button>
 </div>
+
+<div class="legend" id="legend" aria-label="מקרא מכ״ם">
+  <div><i style="background:#88ddee"></i>גשם קל</div>
+  <div><i style="background:#005588"></i>גשם</div>
+  <div><i style="background:#ffaa00"></i>גשם חזק</div>
+  <div><i style="background:#c10000"></i>סערה</div>
+  <div><i style="background:#ff77ff"></i>סופת רעמים / ברד</div>
+</div>
+<button class="showp" id="showp">▲ הצגת הפאנל</button>
 
 <div class="sheet" id="sheet">
   <button class="grip" id="grip" aria-label="הגדל או הקטן"></button>
@@ -104,16 +135,22 @@ a{color:var(--rain)}
   </div>
   <div class="body">
     <section class="pane on" id="p-wx">
-      <div class="maps" role="group" aria-label="סוג מפה">
-        <button class="btn on" data-m="street">מפת רחובות</button>
-        <button class="btn" data-m="sat">לוויין</button>
-        <button class="btn" data-m="topo">טופוגרפית</button>
-      </div>
+      <div id="locHelp" class="alert e" hidden></div>
       <div id="eta" class="alert">לוחצים על כפתור הרענון הכחול כדי לטעון נתונים</div>
       <div class="grid" id="wxGrid"></div>
       <div class="note">תחזית גשם לשעות הקרובות (כל עמודה = רבע שעה):</div>
       <div class="bars" id="bars"></div><div class="barl" id="barl"></div>
       <div class="note" id="live">—</div>
+      <div class="note" style="margin-top:12px">מיקום וסוג מפה:</div>
+      <form class="search" id="sForm"><input type="text" id="sQ" placeholder="איפה אתם? למשל: הר תבור" style="direction:rtl"><button class="btn">חיפוש</button></form>
+      <ul class="res" id="sRes"></ul>
+      <p class="note" style="margin-top:0">טיפ: לחיצה ארוכה על המפה קובעת את המיקום שלכם בנקודה הזו.</p>
+      <div class="maps" role="group" aria-label="סוג מפה">
+        <button class="btn on" data-m="street">מפת רחובות</button>
+        <button class="btn" data-m="sat">לוויין</button>
+        <button class="btn" data-m="topo">טופוגרפית</button>
+      </div>
+      <p class="note">זמני ההגעה הם הערכה: מניחים שכל ענן ממשיך לנוע עם הרוח בגובה ~3 ק״מ ולא משתנה. עננים גדלים ונעלמים, אז כדאי ללחוץ רענון כל 10 דקות.</p>
       <p class="note">מכ״ם: RainViewer (מתעדכן כל 10 דק׳, חד עד זום ארצי) · תחזית וחיצי עננים: Open-Meteo. מכ״ם מפורט של ישראל: <a href="https://ims.gov.il/he/radar" target="_blank" rel="noopener">השירות המטאורולוגי</a>.</p>
     </section>
 
@@ -121,8 +158,10 @@ a{color:var(--rain)}
       <div id="flSel" class="alert">לחצו על מטוס במפה כדי לגלות לאן הוא טס, ואם הוא מעל העננים או מתחתם.</div>
       <ul class="list" id="flList"></ul>
       <p class="note" id="flSrc">—</p>
-      <p class="note">מפתח adsb.lol (לא חובה, נותן יותר בקשות ביום):</p>
-      <div class="row"><input type="text" id="lolKey" placeholder="x-api-key"><button class="btn" id="lolSave">שמירה</button></div>
+      <details class="note"><summary>מתקדם (לא צריך)</summary>
+        <p>נתוני הטיסות חינמיים ולא דורשים שום מפתח. רק אם תלחצו רענון מאות פעמים ביום, מפתח חינמי של adsb.lol (מהאתר adsb.lol/mmb) מעלה את המכסה. אפשר להתעלם מזה.</p>
+        <div class="row"><input type="text" id="lolKey" placeholder="x-api-key"><button class="btn" id="lolSave">שמירה</button></div>
+      </details>
     </section>
 
     <section class="pane" id="p-tr">
@@ -164,7 +203,7 @@ const dirName=d=>DIRS[Math.round(((d%360)+360)%360/45)%8];
 const hm=d=>d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
 const S={lat:31.77,lon:35.21,haveLoc:false,heading:null,cloudBase:null,from700:null,spd700:null,elev:0};
 const ST={radar:'—',wx:'—',wind:'—',pl:'—'};let lastRef=null;
-function status(){$('#live').textContent='עדכון אחרון · מכ״ם: '+ST.radar+' · תחזית: '+ST.wx+' · חיצים: '+ST.wind+' · טיסות: '+ST.pl}
+function status(){$('#live').textContent='עדכון אחרון · מכ״ם: '+ST.radar+' · תחזית: '+ST.wx+' · חיצים: '+ST.wind+' · עננים: '+(ST.cells||'—')+' · טיסות: '+ST.pl}
 async function getJSON(url,opt={}){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
   try{const r=await fetch(url,{...opt,signal:ctl.signal});if(!r.ok){const e=new Error('HTTP '+r.status);e.code=r.status;throw e}return await r.json()}
   catch(e){if(e.name==='AbortError')throw new Error('אין תשובה (timeout)');if(e instanceof TypeError)throw new Error('נחסם (רשת/CORS)');throw e}
@@ -204,13 +243,45 @@ function drawCone(){cone.clearLayers();if(S.heading==null)return;
   const pts=[[S.lat,S.lon]];for(let a=-25;a<=25;a+=5)pts.push(dest(S.lat,S.lon,S.heading+a,35));
   L.polygon(pts,{color:'#0c1a22',weight:1,fillColor:'#ffd23f',fillOpacity:.22,pane:'over',interactive:false}).addTo(cone)}
 
-/* ---------- location ---------- */
-function getPos(){return new Promise(res=>{if(!navigator.geolocation)return res(null);
-  navigator.geolocation.getCurrentPosition(p=>res(p.coords),()=>res(null),{enableHighAccuracy:true,timeout:12000,maximumAge:30000})})}
-async function locate(fly){const c=await getPos();
-  if(c){S.haveLoc=true;S.lat=c.latitude;S.lon=c.longitude}else if(!S.haveLoc)$('#cLoc').textContent='אין הרשאת מיקום, מציג ירושלים';
-  meMk.setLatLng([S.lat,S.lon]).addTo(map);drawRings();if(fly)map.setView([S.lat,S.lon],Math.max(map.getZoom(),9))}
-$('#fLoc').onclick=async()=>{await locate(true);refreshAll()};
+/* ---------- location: GPS → low-accuracy GPS → network (IP) estimate → saved/manual ---------- */
+S.src='';
+const GEO_ERR={1:'הדפדפן חוסם גישה למיקום',2:'המכשיר לא מצליח לקבוע מיקום',3:'קביעת המיקום לקחה יותר מדי זמן'};
+function getPos(high){return new Promise(res=>{if(!navigator.geolocation)return res({err:'הדפדפן לא תומך במיקום'});
+  navigator.geolocation.getCurrentPosition(p=>res({c:p.coords}),e=>res({err:GEO_ERR[e.code]||e.message,code:e.code}),
+    {enableHighAccuracy:high,timeout:high?10000:8000,maximumAge:high?30000:300000})})}
+function setLoc(lat,lon,src,save){S.lat=lat;S.lon=lon;S.src=src;S.haveLoc=true;if(save)store.set('loc',{lat,lon,src});
+  meMk.setLatLng([lat,lon]).addTo(map);drawRings();drawUpwind();drawCone();
+  $('#cLoc').textContent={gps:'📍 GPS',ip:'🌐 מיקום משוער',man:'✋ מיקום ידני'}[src]||'📍'}
+async function locate(fly){
+  if(S.src==='man'){if(fly)map.setView([S.lat,S.lon],Math.max(map.getZoom(),10));return}
+  let r=await getPos(true);if(!r.c&&r.code!==1)r=await getPos(false);
+  if(r.c){$('#locHelp').hidden=true;setLoc(r.c.latitude,r.c.longitude,'gps',true);if(r.c.accuracy>3000)$('#cLoc').textContent='📍 GPS ±'+Math.round(r.c.accuracy/1000)+' ק״מ'}
+  else{let why=r.err;showLocHelp(r);
+    if(location.protocol==='file:')why+=' (הדף נפתח כקובץ מקומי, ורוב הדפדפנים חוסמים שם מיקום. פתחו אותו דרך קישור https)';
+    else if(r.code===1)why+='. אשרו מיקום בהגדרות הדפדפן לאתר הזה';
+    try{const j=await getJSON('https://get.geojs.io/v1/ip/geo.json');setLoc(+j.latitude,+j.longitude,'ip',false);toast(why+'. בינתיים מוצג מיקום משוער לפי הרשת. אפשר לחפש מקום או ללחוץ לחיצה ארוכה על המפה.')}
+    catch(e){const sv=store.get('loc',null);if(sv){setLoc(sv.lat,sv.lon,sv.src,false);toast(why+'. מוצג המיקום האחרון שנשמר.')}
+      else{meMk.setLatLng([S.lat,S.lon]).addTo(map);drawRings();$('#cLoc').textContent='⚠ אין מיקום';toast(why+'. חפשו מקום או לחצו לחיצה ארוכה על המפה.')}}}
+  if(fly)map.setView([S.lat,S.lon],Math.max(map.getZoom(),10))}
+function showLocHelp(r){const h=$('#locHelp');let tip;
+  let framed=false;try{framed=window.self!==window.top}catch(e){framed=true}
+  if(framed)tip='הדף פתוח בתוך חלון תצוגה (למשל בתוך אפליקציית Claude), ושם הדפדפן חוסם מיקום לגמרי ולא שואל. פתחו את הקובץ בדפדפן רגיל (Chrome / Safari).';
+  else if(location.protocol==='file:')tip='הדף נפתח כקובץ מקומי. Chrome במחשב בדרך כלל ישאל אישור, אבל Safari וטלפונים חוסמים מיקום בקבצים מקומיים. הפתרון הבטוח: לפתוח דרך קישור https.';
+  else if(r.code===1)tip='המיקום נחסם. לחצו על סמל המנעול ליד כתובת האתר → הרשאות → מיקום → אפשר, ואז על הכפתור כאן.';
+  else tip='המכשיר לא הצליח לקבוע מיקום (אולי GPS כבוי). הפעילו שירותי מיקום ונסו שוב.';
+  h.innerHTML='<b>⚠ '+esc(r.err)+'</b><br>'+esc(tip)+'<div class="row" style="margin-top:8px"><button class="btn y" id="locAsk">📍 בקשו אישור מיקום</button></div>';
+  h.hidden=false;
+  $('#locAsk').onclick=async()=>{$('#locAsk').textContent='מבקש…';const x=await getPos(true);
+    if(x.c){h.hidden=true;setLoc(x.c.latitude,x.c.longitude,'gps',true);map.setView([S.lat,S.lon],10);refreshAll()}
+    else showLocHelp(x)}}
+$('#fLoc').onclick=async()=>{if(S.src==='man'){S.src='';store.set('loc',null)}await locate(true);refreshAll()};
+map.on('contextmenu',e=>{setLoc(e.latlng.lat,e.latlng.lng,'man',true);toast('המיקום נקבע כאן. כפתור "המיקום שלי" חוזר ל-GPS');refreshAll()});
+$('#sForm').onsubmit=async e=>{e.preventDefault();const q=$('#sQ').value.trim();if(!q)return;$('#sRes').innerHTML='<li>מחפש…</li>';
+  try{const j=await getJSON('https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=il,ps&accept-language=he&q='+encodeURIComponent(q));
+    $('#sRes').innerHTML=j.map((r,i)=>`<li data-i="${i}">${esc(r.display_name)}</li>`).join('')||'<li>לא נמצא</li>';
+    $('#sRes').onclick=ev=>{const li=ev.target.closest('li[data-i]');if(!li)return;const r=j[+li.dataset.i];
+      setLoc(+r.lat,+r.lon,'man',true);map.setView([S.lat,S.lon],11);$('#sRes').innerHTML='';$('#sQ').value='';refreshAll()}}
+  catch(err){$('#sRes').innerHTML='<li>החיפוש נכשל: '+esc(err.message)+'</li>'}};
 
 /* ---------- radar: one still frame, the latest ---------- */
 let radarOn=true,radarLayer=null,radarHost='',radarFrame=null;
@@ -219,9 +290,10 @@ async function loadRadar(){
   const f=(j.radar?.past||[]).slice(-1)[0];if(!f)throw new Error('אין תמונה');
   if(!radarFrame||radarFrame.path!==f.path){
     if(radarLayer)map.removeLayer(radarLayer);
-    radarLayer=L.tileLayer(j.host+f.path+'/512/{z}/{x}/{y}/2/1_1.png',{pane:'radar',opacity:.75,tileSize:512,zoomOffset:-1,minZoom:1,maxNativeZoom:8,maxZoom:19,
+    radarLayer=L.tileLayer(j.host+f.path+'/512/{z}/{x}/{y}/2/1_1.png',{pane:'radar',opacity:document.body.classList.contains('focus')?.9:.75,tileSize:512,zoomOffset:-1,minZoom:1,maxNativeZoom:8,maxZoom:19,
       attribution:'<a href="https://www.rainviewer.com/" target="_blank" rel="noopener">Weather data by RainViewer</a>'});
     if(radarOn)radarLayer.addTo(map);radarFrame=f}
+  radarHost=j.host;
   ST.radar='תמונה מ-'+hm(new Date(f.time*1000))}
 $('#fRad').onclick=e=>{radarOn=!radarOn;e.currentTarget.classList.toggle('on',radarOn);if(radarLayer)radarOn?radarLayer.addTo(map):map.removeLayer(radarLayer)};
 
@@ -234,7 +306,7 @@ async function loadWx(){
   const c=j.current,hi=Math.max(0,j.hourly.time.findIndex(t=>t>=c.time.slice(0,13)));
   S.from700=j.hourly.wind_direction_700hPa[hi];S.spd700=j.hourly.wind_speed_700hPa[hi];
   S.cloudBase=Math.max(0,Math.round((c.temperature_2m-c.dew_point_2m)*125/50)*50);S.elev=Math.round(j.elevation??0);
-  $('#cLoc').textContent=(S.haveLoc?'📍 ':'')+'גובה '+S.elev+' מ׳';
+  $('#cLoc').textContent=({gps:'📍',ip:'🌐 משוער ·',man:'✋ ידני ·'}[S.src]||'⚠')+' גובה '+S.elev+' מ׳';
   const to=(S.from700+180)%360;
   const cards=[['עכשיו',WC[c.weather_code]??'—'],['טמפרטורה',Math.round(c.temperature_2m)+'°'],
     ['רוח / משבים',Math.round(c.wind_speed_10m)+' / '+Math.round(c.wind_gusts_10m)+' קמ״ש'],
@@ -263,6 +335,60 @@ async function loadArrows(){arrows.clearLayers();if(!windOn)return;
     L.marker([p.latitude,p.longitude],{pane:'over',interactive:false,icon:L.divIcon({className:'',iconSize:[60,60],iconAnchor:[30,30],
       html:`<div class="wa"><svg width="44" height="44" viewBox="0 0 44 44" style="transform:rotate(${to}deg)"><path d="M22 3 L33 18 H26 V41 H18 V18 H11 Z" fill="#ffd23f" stroke="#0c1a22" stroke-width="2" stroke-linejoin="round"/></svg><span>${Math.round(s)} קמ״ש</span></div>`})}).addTo(arrows)});
   ST.wind=hm(new Date())}
+/* ---------- rain cells: read the radar image, find each rain cloud, estimate when it reaches you ---------- */
+/* Universal Blue colour table from rainviewer.com/api/color-schemes.html (rain, dBZ 10..64) */
+const UB={10:'cec087',11:'d2c48b',12:'d6c88f',13:'dacc93',14:'ded097',15:'88ddee',16:'6cd1eb',17:'51c5e8',18:'36bae5',19:'1baee2',20:'00a3e0',21:'009ad5',22:'0091ca',23:'0088bf',24:'007fb4',25:'0077aa',26:'0070a3',27:'00699c',28:'006295',29:'005b8e',30:'005588',31:'005180',32:'004e78',33:'004a70',34:'004768',35:'ffee00',36:'ffe000',37:'ffd200',38:'ffc500',39:'ffb700',40:'ffaa00',41:'ff9f00',42:'ff9500',43:'ff8b00',44:'ff8100',45:'ff4400',46:'f23600',47:'e62800',48:'d91b00',49:'cd0d00',50:'c10000',51:'a80000',52:'8f0000',53:'760000',54:'5d0000',55:'ffaaff',56:'ff9fff',57:'ff95ff',58:'ff8bff',59:'ff81ff',60:'ff77ff',61:'ff6cff',62:'ff62ff',63:'ff58ff',64:'ff4eff'};
+const UBL=Object.entries(UB).map(([d,h])=>[+d,parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4),16)]);
+const dbzCache=new Map();
+function toDbz(r,g,b,a){if(a<120)return 0;const k=(r<<16)|(g<<8)|b;if(dbzCache.has(k))return dbzCache.get(k);
+  let best=0,bd=1e9;for(const[d,R,G,B]of UBL){const x=(r-R)**2+(g-G)**2+(b-B)**2;if(x<bd){bd=x;best=d}}
+  const v=bd<1600?best:0;dbzCache.set(k,v);return v}
+const rainRate=dbz=>Math.min(150,(10**(dbz/10)/200)**0.625); /* Marshall-Palmer, mm/h */
+const rainWord=dbz=>dbz>=55?'ברד אפשרי':dbz>=45?'סערה':dbz>=38?'גשם חזק':dbz>=28?'גשם':'גשם קל';
+const fmtMm=x=>x<1?x.toFixed(1):String(Math.round(x));
+const Z=7,TS=256,WORLD=TS*2**Z;
+const lon2x=lon=>(lon+180)/360*WORLD, lat2y=lat=>{const r=lat*Math.PI/180;return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*WORLD};
+const x2lon=x=>x/WORLD*360-180, y2lat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/WORLD)))*180/Math.PI;
+const cellsLayer=L.layerGroup().addTo(map);let cells=[];
+async function loadCells(){cellsLayer.clearLayers();cells=[];
+  if(!radarFrame||!radarHost)throw new Error('אין מכ״ם');
+  const cx=Math.floor(lon2x(S.lon)/TS),cy=Math.floor(lat2y(S.lat)/TS),N=3,cv=document.createElement('canvas');cv.width=cv.height=N*TS;
+  const g=cv.getContext('2d',{willReadFrequently:true});
+  let ok=0;await Promise.all([-1,0,1].flatMap(dy=>[-1,0,1].map(async dx=>{
+    const u=radarHost+radarFrame.path+'/'+TS+'/'+Z+'/'+(cx+dx)+'/'+(cy+dy)+'/2/0_0.png';
+    try{const r=await fetch(u,{mode:'cors'});if(!r.ok)return;const bm=await createImageBitmap(await r.blob());g.drawImage(bm,(dx+1)*TS,(dy+1)*TS);ok++}catch(e){}})));
+  if(!ok)throw new Error('הדפדפן לא מאפשר לקרוא את תמונת המכ״ם');
+  const D=2,W=N*TS/D,px=g.getImageData(0,0,N*TS,N*TS).data,grid=new Uint8Array(W*W);
+  for(let y=0;y<W;y++)for(let x=0;x<W;x++){let m=0;for(let j=0;j<D;j++)for(let i=0;i<D;i++){const o=((y*D+j)*N*TS+(x*D+i))*4;const v=toDbz(px[o],px[o+1],px[o+2],px[o+3]);if(v>m)m=v}grid[y*W+x]=m}
+  const x0=(cx-1)*TS,y0=(cy-1)*TS,kmPx=40075*Math.cos(S.lat*Math.PI/180)/WORLD*D,seen=new Uint8Array(W*W),TH=22;
+  for(let st=0;st<W*W;st++){if(seen[st]||grid[st]<TH)continue;
+    const q=[st];seen[st]=1;let n=0,sx=0,sy=0,mx=0,sum=0;
+    while(q.length){const c=q.pop(),x=c%W,y=(c/W)|0,v=grid[c];n++;sx+=x;sy+=y;sum+=rainRate(v);if(v>mx)mx=v;
+      for(const nb of[x>0?c-1:-1,x<W-1?c+1:-1,y>0?c-W:-1,y<W-1?c+W:-1])if(nb>=0&&!seen[nb]&&grid[nb]>=TH){seen[nb]=1;q.push(nb)}}
+    if(n<5)continue;
+    const lat=y2lat(y0+(sy/n+.5)*D),lon=x2lon(x0+(sx/n+.5)*D);
+    cells.push({lat,lon,max:mx,peak:rainRate(mx),avg:sum/n,r:Math.sqrt(n/Math.PI)*kmPx,d:distKm(S.lat,S.lon,lat,lon)})}
+  cells=cells.filter(c=>c.d<220).sort((a,b)=>a.d-b.d).slice(0,18);
+  const to=((S.from700??270)+180)%360,tr=to*Math.PI/180,ux=Math.sin(tr),uy=Math.cos(tr),v=Math.max(5,S.spd700||30);
+  cells.forEach(c=>{const ex=(S.lon-c.lon)*111.32*Math.cos(S.lat*Math.PI/180),ny=(S.lat-c.lat)*110.57;
+    const along=ex*ux+ny*uy,cross=Math.abs(ex*uy-ny*ux),reach=c.r+4;
+    if(c.d<c.r*0.8){c.kind='now';c.txt='☔ מעליכם עכשיו'}
+    else if(along>0&&cross<reach){c.kind='hit';c.eta=Math.max(1,Math.round((along-c.r)/v*60));
+      c.mm=c.avg*(2*Math.max(c.r,2)/v);c.txt='⏱ מגיע בעוד '+(c.eta>=90?Math.round(c.eta/6)/10+' שע׳':c.eta+' דק׳')}
+    else if(along>0){c.kind='pass';c.txt='יחלוף '+Math.round(cross)+' ק״מ מכם'}
+    else{c.kind='away';c.txt='מתרחק מכם'}
+    const sub=rainWord(c.max)+' · עד '+fmtMm(c.peak)+' מ״מ/שעה'+(c.mm?' · ~'+fmtMm(c.mm)+' מ״מ עליכם':'');
+    L.tooltip({permanent:true,direction:'top',offset:[0,-4],className:'cell'+(c.kind==='hit'?' hit':c.kind==='now'?' now':''),pane:'over'})
+      .setLatLng([c.lat,c.lon]).setContent(esc(c.txt)+'<small>'+esc(sub)+'</small>').addTo(cellsLayer);
+    if(c.kind==='hit')L.polyline([[c.lat,c.lon],[S.lat,S.lon]],{color:'#ffd23f',weight:2,dashArray:'2 6',pane:'over',interactive:false}).addTo(cellsLayer)});
+  const nx=cells.filter(c=>c.kind==='hit').sort((a,b)=>a.eta-b.eta)[0],now=cells.find(c=>c.kind==='now');
+  let n=$('#cellSum');if(!n){n=document.createElement('div');n.id='cellSum';n.className='alert w';$('#eta').after(n)}
+  n.innerHTML=now?'<b>☔ ענן גשם נמצא מעליכם עכשיו</b> ('+esc(rainWord(now.max))+')':
+    nx?'<b>לפי המכ״ם: הענן הבא יגיע אליכם בעוד ~'+nx.eta+' דק׳</b><br>'+esc(rainWord(nx.max))+', עד '+fmtMm(nx.peak)+' מ״מ/שעה. צפוי להוריד עליכם בערך '+fmtMm(nx.mm)+' מ״מ':
+    'לפי המכ״ם: אף ענן גשם לא בדרך ישירה אליכם כרגע ('+cells.length+' עננים בטווח)';
+  if(nx){const fit=()=>{if(!map.getBounds().contains([nx.lat,nx.lon]))map.fitBounds(L.latLngBounds([[S.lat,S.lon],[nx.lat,nx.lon]]).pad(.35),{maxZoom:10})};
+    map._animatingZoom?map.once('zoomend',()=>setTimeout(fit,50)):fit()}
+  ST.cells=cells.length+' עננים'}
 $('#fWnd').onclick=e=>{windOn=!windOn;e.currentTarget.classList.toggle('on',windOn);windOn?loadArrows().catch(()=>{}):arrows.clearLayers()};
 
 /* ---------- compass ---------- */
@@ -330,7 +456,9 @@ $('#lolKey').value=lolKey();$('#lolSave').onclick=()=>{store.set('lol',$('#lolKe
 async function refreshAll(){const b=$('#fRef');if(b.classList.contains('spin'))return;b.classList.add('spin');
   await locate(false);
   const jobs=[['radar',loadRadar],['wx',loadWx],['wind',loadArrows],['pl',loadPlanes]].map(([k,f])=>f().catch(e=>{ST[k]='נכשל ('+(e.message||e)+')'}));
-  await Promise.all(jobs);status();lastRef=Date.now();age();b.classList.remove('spin')}
+  await Promise.all(jobs);
+  try{await loadCells()}catch(e){ST.cells='נכשל ('+e.message+')'}
+  status();lastRef=Date.now();age();b.classList.remove('spin')}
 function age(){if(!lastRef)return;const m=Math.floor((Date.now()-lastRef)/60000);$('#cAge').textContent=m<1?'עודכן עכשיו':'עודכן לפני '+m+' דק׳';
   $('#cAge').style.borderColor=m>=10?'var(--bolt)':''}
 setInterval(age,30000);
@@ -365,7 +493,20 @@ $('#boom').onclick=()=>{if(t0==null)return;const s=(performance.now()-t0)/1000,k
 function tabTo(t){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));$('#sheet').classList.remove('min')}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>tabTo(b.dataset.t));
 $('#grip').onclick=()=>$('#sheet').classList.toggle('min');
+function setFocus(on){document.body.classList.toggle('focus',on);$('#sheet').classList.toggle('hide',on);$('#fFoc').classList.toggle('on',on);
+  if(radarLayer)radarLayer.setOpacity(on?.9:.75);store.set('focus',on)}
+$('#fFoc').onclick=()=>setFocus(!document.body.classList.contains('focus'));
+$('#showp').onclick=()=>setFocus(false);
+$('#legend').onclick=()=>{$('#legend').classList.toggle('sm');store.set('legsm',$('#legend').classList.contains('sm'))};if(store.get('legsm',false))$('#legend').classList.add('sm');
+/* swipe the panel down to hide it, like a phone sheet */
+let ty=null;const sh=$('#sheet');
+sh.addEventListener('touchstart',e=>{ty=sh.querySelector('.body').scrollTop>0?null:e.touches[0].clientY},{passive:true});
+sh.addEventListener('touchend',e=>{if(ty==null)return;const dy=e.changedTouches[0].clientY-ty;ty=null;
+  if(dy>60)sh.classList.contains('min')?setFocus(true):sh.classList.add('min');else if(dy<-60)sh.classList.remove('min')},{passive:true});
+$('#fRad').addEventListener('click',()=>{$('#legend').classList.toggle('off',!radarOn);radarOn?cellsLayer.addTo(map):map.removeLayer(cellsLayer)});
+if(store.get('focus',false))setFocus(true);
 
+{const sv=store.get('loc',null);if(sv&&sv.src==='man'){setLoc(sv.lat,sv.lon,'man',false);map.setView([sv.lat,sv.lon],10)}}
 drawRings();locate(true).then(refreshAll);
 }
 </script>
