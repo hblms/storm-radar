@@ -80,6 +80,7 @@ body.focus .top{background:none}
 .legend div{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .legend i{width:16px;height:12px;border-radius:3px;flex:none;border:1px solid #0004}
 .legend.off{display:none}
+#boltRes b{white-space:normal;font-size:17px}
 .dirs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
 .dirs .btn{padding:0 4px;font-size:14px}
 .dirs .btn.on{background:var(--bolt);color:#1a1a0a;border-color:var(--bolt)}
@@ -171,13 +172,13 @@ body.focus .top{background:none}
           <button class="btn r" id="boom" disabled>💥 שמעתי רעם!</button>
           <span class="big" id="tVal">—</span>
         </div>
+        <div id="boltRes" class="alert" hidden></div>
         <ul class="list" id="tLog"></ul>
       </div>
       <div class="card" style="margin-bottom:10px">
         <small>מאיזה כיוון ראיתם את הברק? (לא חובה, עוזר למצוא את הענן. במצב מצפן זה נקבע לבד)</small>
         <div class="dirs" id="dirs"></div>
       </div>
-      <div id="boltRes" class="alert" hidden></div>
       <p class="note">איך זה עובד: האור של הברק מגיע מיד, והקול של הרעם עובר כ-343 מטר בשנייה. כל 3 שניות של המתנה ≈ קילומטר אחד. האפליקציה מחפשת על המכ״ם ענן במרחק הזה (ובכיוון שבחרתם) ומסמנת אותו במפה.</p>
     </section>
   </div>
@@ -463,6 +464,7 @@ let t0=null,logT=store.get('thunder',[]),boltDir=null,lastBolt=null;const boltLa
 $('#dirs').innerHTML=DIR8.map(([n,d])=>`<button class="btn" data-d="${d}">${n}</button>`).join('');
 $('#dirs').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;const d=+b.dataset.d;boltDir=boltDir===d?null:d;
   document.querySelectorAll('#dirs .btn').forEach(x=>x.classList.toggle('on',+x.dataset.d===boltDir));if(lastBolt)showBolt(lastBolt.km,lastBolt.dir)};
+const vis=()=>({paddingTopLeft:[20,70],paddingBottomRight:[70,($('#sheet').classList.contains('hide')?0:$('#sheet').offsetHeight)+10]});
 function showBolt(km,dir){boltLayer.clearLayers();lastBolt={km,dir};
   const R=$('#boltRes');R.hidden=false;
   L.circle([S.lat,S.lon],{radius:km*1000,color:'#ffb300',weight:3,fill:false,pane:'over',interactive:false}).addTo(boltLayer);
@@ -479,10 +481,10 @@ function showBolt(km,dir){boltLayer.clearLayers();lastBolt={km,dir};
       .setContent('הברק כנראה מהענן הזה<small>'+esc(rainWord(c.max)+' · '+Math.round(c.d)+' ק״מ מכם')+'</small>').addTo(boltLayer);
     L.polyline([[S.lat,S.lon],[c.lat,c.lon]],{color:'#ffd23f',weight:3,pane:'over',interactive:false}).addTo(boltLayer);
     R.className='alert w';R.innerHTML='<b>⚡ מצאנו! הברק היה במרחק '+km.toFixed(1)+' ק״מ</b><br>הענן המסומן במפה ('+esc(rainWord(c.max))+') נמצא בדיוק במרחק הזה'+(dir!=null?' ובכיוון שבחרתם':'')+'.'+(c.max<35?' זה ענן די חלש לברקים, אז אולי זה ענן אחר שהמכ״ם עוד לא קלט.':'')+(dir==null?' בחרו כיוון למעלה כדי לדייק.':'');
-    map.fitBounds(L.latLngBounds([[S.lat,S.lon],[c.lat,c.lon]]).pad(.5),{maxZoom:11})}
+    map.fitBounds(L.latLngBounds([[S.lat,S.lon],[c.lat,c.lon]]).pad(.2),{maxZoom:11,...vis()})}
   else{R.className='alert';R.innerHTML='<b>הברק היה במרחק '+km.toFixed(1)+' ק״מ</b> (העיגול הכתום במפה).<br>'+(cells.length?'לא מצאתי במכ״ם ענן גשם במרחק הזה'+(dir!=null?' ובכיוון הזה':'')+'. לחצו רענון ונסו שוב.':'עוד אין נתוני עננים. לחצו על כפתור הרענון הכחול ואז נסו שוב.');
-    map.fitBounds(L.latLng(S.lat,S.lon).toBounds(km*2400),{maxZoom:12})}
-  $('#sheet').classList.add('min')}
+    map.fitBounds(L.latLng(S.lat,S.lon).toBounds(km*2200),{maxZoom:12,...vis()})}
+  R.scrollIntoView({block:'nearest',behavior:'smooth'})}
 function drawLog(){$('#tLog').innerHTML=logT.slice(-5).reverse().map((l,i)=>`<li data-i="${logT.length-1-Math.min(i,logT.length-1)}"><span>${esc(l.at)}</span><span>${esc(l.s)} שנ׳ → <b>${esc(l.km)} ק״מ</b> · במפה</span></li>`).join('')}
 $('#tLog').onclick=e=>{const li=e.target.closest('li[data-i]');if(!li)return;const l=logT[+li.dataset.i];if(l)showBolt(+l.km,l.dir??boltDir)};
 $('#flash').onclick=()=>{t0=performance.now();$('#boom').disabled=false;$('#tVal').textContent='סופרים…'};
