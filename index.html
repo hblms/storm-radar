@@ -310,9 +310,7 @@ async function loadWx(){
   $('#bars').innerHTML=pr.map(v=>'<i style="height:'+Math.round(v/mx*100)+'%" title="'+v+' מ״מ"></i>').join('');
   $('#barl').innerHTML='<span>'+esc(tm[0].slice(11,16))+'</span><span>'+esc(tm[tm.length-1].slice(11,16))+'</span>';
   const k=pr.findIndex(v=>v>=0.1),eta=$('#eta'),go='העננים נעים מה'+esc(dirName(S.from700))+' אל ה'+esc(dirName(to))+' במהירות '+Math.round(S.spd700)+' קמ״ש. הקו הכתום במפה מראה מאיפה הם יגיעו אליכם.';
-  if(c.precipitation>0){eta.className='alert w';eta.innerHTML='<div class="big">יורד גשם עכשיו ☔</div>'+go}
-  else if(k>=0){eta.className='alert w';eta.innerHTML='<div class="big">גשם בעוד ~'+(k*15||'פחות מ-15')+' דק׳</div>'+go}
-  else{eta.className='alert';eta.innerHTML='<div class="big">אין גשם בארבע השעות הקרובות</div>'+go}
+  S.model={now:c.precipitation>0,k,go};renderEta();
   drawUpwind();updateCompassHint();ST.wx=hm(new Date())}
 
 /* ---------- cloud-motion arrows over the visible map (wind at ~3 km, where rain clouds ride) ---------- */
@@ -327,6 +325,20 @@ async function loadArrows(){arrows.clearLayers();if(!windOn)return;
     L.marker([p.latitude,p.longitude],{pane:'over',interactive:false,icon:L.divIcon({className:'',iconSize:[60,60],iconAnchor:[30,30],
       html:`<div class="wa"><svg width="44" height="44" viewBox="0 0 44 44" style="transform:rotate(${to}deg)"><path d="M22 3 L33 18 H26 V41 H18 V18 H11 Z" fill="#ffd23f" stroke="#0c1a22" stroke-width="2" stroke-linejoin="round"/></svg><span>${Math.round(s)} קמ״ש</span></div>`})}).addTo(arrows)});
   ST.wind=hm(new Date())}
+/* ---------- one combined rain answer: radar (observed) first, weather model second ---------- */
+function renderEta(){const m=S.model,r=S.radar,eta=$('#eta');if(!m&&!r)return;
+  const big=t=>'<div class="big">'+t+'</div>',src=t=>'<div class="note" style="margin:6px 0 0">'+t+'</div>';
+  const modelTxt=!m?'':m.now?'מודל התחזית: יורד גשם עכשיו':m.k>=0?'מודל התחזית: גשם בעוד ~'+(m.k*15||'פחות מ-15')+' דק׳':'מודל התחזית: לא צופה גשם ב-4 השעות הקרובות';
+  let h,cls='alert',notes=[];
+  if(r&&r.now){cls='alert w';h=big('יורד גשם עכשיו ☔');notes.push('המכ״ם רואה ענן גשם מעליכם ('+esc(rainWord(r.now.max))+').')}
+  else if(r&&r.nx){const x=r.nx;cls='alert w';h=big('גשם בעוד ~'+x.eta+' דק׳');
+    notes.push('לפי המכ״ם: ענן של '+esc(rainWord(x.max))+' (עד '+fmtMm(x.peak)+' מ״מ/שעה) בדרך אליכם, צפוי להוריד בערך '+fmtMm(x.mm)+' מ״מ. הוא מסומן בצהוב במפה.');
+    if(m&&!m.now&&m.k<0)notes.push('מודל התחזית לא צופה גשם, אבל המכ״ם רואה את הענן עכשיו, ולטווח של השעה הקרובה המכ״ם אמין יותר. ייתכן שהענן ייחלש או יתפזר לפני שיגיע. כדאי לרענן בעוד 10 דקות.')}
+  else if(m&&(m.now||m.k>=0)){cls='alert w';h=big(m.now?'יורד גשם עכשיו ☔':'גשם בעוד ~'+(m.k*15||'פחות מ-15')+' דק׳');
+    notes.push(r?'זה לפי מודל התחזית. המכ״ם עוד לא רואה ענן שבדרך ישירה אליכם, אז ייתכן שהגשם ייווצר בדרך או שיגיע מאוחר יותר.':'לפי מודל התחזית.')}
+  else{h=big('לא צפוי גשם בקרוב');notes.push(r?'גם המכ״ם וגם מודל התחזית לא רואים גשם בדרך אליכם ('+r.count+' עננים בטווח, אף אחד לא בכיוון שלכם).':modelTxt)}
+  eta.className=cls;eta.innerHTML=h+(m?m.go:'')+src(notes.join('<br>'))}
+
 /* ---------- rain cells: read the radar image, find each rain cloud, estimate when it reaches you ---------- */
 /* Universal Blue colour table from rainviewer.com/api/color-schemes.html (rain, dBZ 10..64) */
 const UB={10:'cec087',11:'d2c48b',12:'d6c88f',13:'dacc93',14:'ded097',15:'88ddee',16:'6cd1eb',17:'51c5e8',18:'36bae5',19:'1baee2',20:'00a3e0',21:'009ad5',22:'0091ca',23:'0088bf',24:'007fb4',25:'0077aa',26:'0070a3',27:'00699c',28:'006295',29:'005b8e',30:'005588',31:'005180',32:'004e78',33:'004a70',34:'004768',35:'ffee00',36:'ffe000',37:'ffd200',38:'ffc500',39:'ffb700',40:'ffaa00',41:'ff9f00',42:'ff9500',43:'ff8b00',44:'ff8100',45:'ff4400',46:'f23600',47:'e62800',48:'d91b00',49:'cd0d00',50:'c10000',51:'a80000',52:'8f0000',53:'760000',54:'5d0000',55:'ffaaff',56:'ff9fff',57:'ff95ff',58:'ff8bff',59:'ff81ff',60:'ff77ff',61:'ff6cff',62:'ff62ff',63:'ff58ff',64:'ff4eff'};
@@ -342,7 +354,7 @@ const Z=7,TS=256,WORLD=TS*2**Z;
 const lon2x=lon=>(lon+180)/360*WORLD, lat2y=lat=>{const r=lat*Math.PI/180;return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*WORLD};
 const x2lon=x=>x/WORLD*360-180, y2lat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/WORLD)))*180/Math.PI;
 const cellsLayer=L.layerGroup().addTo(map);let cells=[];
-async function loadCells(){cellsLayer.clearLayers();cells=[];
+async function loadCells(){cellsLayer.clearLayers();cells=[];S.radar=null;
   if(!radarFrame||!radarHost)throw new Error('אין מכ״ם');
   const cx=Math.floor(lon2x(S.lon)/TS),cy=Math.floor(lat2y(S.lat)/TS),N=3,cv=document.createElement('canvas');cv.width=cv.height=N*TS;
   const g=cv.getContext('2d',{willReadFrequently:true});
@@ -374,10 +386,7 @@ async function loadCells(){cellsLayer.clearLayers();cells=[];
       .setLatLng([c.lat,c.lon]).setContent(esc(c.txt)+'<small>'+esc(sub)+'</small>').addTo(cellsLayer);
     if(c.kind==='hit')L.polyline([[c.lat,c.lon],[S.lat,S.lon]],{color:'#ffd23f',weight:2,dashArray:'2 6',pane:'over',interactive:false}).addTo(cellsLayer)});
   const nx=cells.filter(c=>c.kind==='hit').sort((a,b)=>a.eta-b.eta)[0],now=cells.find(c=>c.kind==='now');
-  let n=$('#cellSum');if(!n){n=document.createElement('div');n.id='cellSum';n.className='alert w';$('#eta').after(n)}
-  n.innerHTML=now?'<b>☔ ענן גשם נמצא מעליכם עכשיו</b> ('+esc(rainWord(now.max))+')':
-    nx?'<b>לפי המכ״ם: הענן הבא יגיע אליכם בעוד ~'+nx.eta+' דק׳</b><br>'+esc(rainWord(nx.max))+', עד '+fmtMm(nx.peak)+' מ״מ/שעה. צפוי להוריד עליכם בערך '+fmtMm(nx.mm)+' מ״מ':
-    'לפי המכ״ם: אף ענן גשם לא בדרך ישירה אליכם כרגע ('+cells.length+' עננים בטווח)';
+  S.radar={now,nx,count:cells.length};renderEta();
   if(nx){const fit=()=>{if(!map.getBounds().contains([nx.lat,nx.lon]))map.fitBounds(L.latLngBounds([[S.lat,S.lon],[nx.lat,nx.lon]]).pad(.35),{maxZoom:10})};
     map._animatingZoom?map.once('zoomend',()=>setTimeout(fit,50)):fit()}
   ST.cells=cells.length+' עננים'}
