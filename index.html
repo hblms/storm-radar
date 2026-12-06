@@ -116,6 +116,19 @@ body.focus .top{background:none}
 .search input{flex:1}
 .res{list-style:none;margin:0 0 8px;padding:0}
 .res li{padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+/* desktop & landscape tablet: the panel becomes a side column, the map fills the rest */
+@media (min-width:900px){
+  #map,.top{right:420px}
+  .fabs{right:432px}
+  .sheet{top:0;bottom:0;right:0;left:auto;width:420px;height:auto!important;max-height:none!important;border-radius:0;border-top:0;border-left:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 12px) 16px 12px}
+  .sheet.min{max-height:none!important}
+  .sheet.hide{transform:translateX(105%)}
+  .grip{display:none}
+  body.focus #map,body.focus .top{right:0}
+  body.focus .fabs{right:12px}
+  #toast{left:12px!important;right:444px!important}
+  .fabs,.top,#map{transition:right .25s}
+}
 @media (prefers-reduced-motion:reduce){.sheet{transition:none}.fab.ref.spin svg{animation:none}}
 </style>
 </head>
@@ -228,8 +241,9 @@ async function getJSON(url,opt={}){const ctl=new AbortController(),to=setTimeout
 /* ---------- map ---------- */
 const map=L.map('map',{zoomControl:false,zoomSnap:.25}).setView([S.lat,S.lon],9);
 /* start view: about 20 km around you in every direction (above the bottom panel) */
-function view20(){const go=()=>{const sh=$('#sheet'),cover=sh.classList.contains('hide')?0:sh.offsetHeight;
-    const w0=map.project(dest(S.lat,S.lon,90,20),0).x-map.project(dest(S.lat,S.lon,270,20),0).x,z=Math.round(Math.log2((map.getSize().x-24)/w0)*4)/4;
+const isDesk=()=>matchMedia('(min-width:900px)').matches;
+function view20(){const go=()=>{const sh=$('#sheet'),cover=isDesk()||sh.classList.contains('hide')?0:sh.offsetHeight;
+    const w0=map.project(dest(S.lat,S.lon,90,20),0).x-map.project(dest(S.lat,S.lon,270,20),0).x,sz=map.getSize(),fit=isDesk()?Math.min(sz.x,sz.y-60):sz.x,z=Math.round(Math.log2((fit-24)/w0)*4)/4;
     map.setView(map.unproject(map.project([S.lat,S.lon],z).add([0,cover/2]),z),z,{animate:false})};
   map._animatingZoom?map.once('zoomend',go):go()}
 const BASE={
@@ -566,7 +580,7 @@ async function loadTrack(hex){trackLayer.clearLayers();trackFor=hex;if(!hex)retu
 
 /* center the selected plane in the part of the map that the panel doesn't cover */
 function focusPlane(){const p=plData.find(x=>x.id===sel);if(!p)return;
-  const sh=$('#sheet'),cover=sh.classList.contains('hide')?0:sh.offsetHeight,z=Math.max(map.getZoom(),9);
+  const sh=$('#sheet'),cover=isDesk()||sh.classList.contains('hide')?0:sh.offsetHeight,z=Math.max(map.getZoom(),9);
   const pt=map.project([p.lat,p.lon],z).add([0,cover/2]);map.setView(map.unproject(pt,z),z,{animate:true})}
 /* airline: planedata.io's own name when it sends one, otherwise the ICAO prefix of the callsign */
 const AIRL={ELY:'אל על',ISR:'ישראייר',AIZ:'ארקיע',RYR:'Ryanair',WZZ:'Wizz Air',WMT:'Wizz Air Malta',WUK:'Wizz Air UK',WAZ:'Wizz Air Abu Dhabi',EZY:'easyJet',EJU:'easyJet Europe',EZS:'easyJet Switzerland',
@@ -664,7 +678,7 @@ let t0=null,logT=store.get('thunder',[]),boltDir=null,lastBolt=null;const boltLa
 $('#dirs').innerHTML=DIR8.map(([n,d])=>`<button class="btn" data-d="${d}">${n}</button>`).join('');
 $('#dirs').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;const d=+b.dataset.d;boltDir=boltDir===d?null:d;
   document.querySelectorAll('#dirs .btn').forEach(x=>x.classList.toggle('on',+x.dataset.d===boltDir));if(lastBolt)showBolt(lastBolt.km,lastBolt.dir)};
-const vis=()=>({paddingTopLeft:[20,70],paddingBottomRight:[70,($('#sheet').classList.contains('hide')?0:$('#sheet').offsetHeight)+10]});
+const vis=()=>({paddingTopLeft:[20,70],paddingBottomRight:[70,(isDesk()||$('#sheet').classList.contains('hide')?0:$('#sheet').offsetHeight)+10]});
 function showBolt(km,dir){boltLayer.clearLayers();lastBolt={km,dir};
   const R=$('#boltRes');R.hidden=false;
   L.circle([S.lat,S.lon],{radius:km*1000,color:'#ffb300',weight:3,fill:false,pane:'over',interactive:false}).addTo(boltLayer);
@@ -702,7 +716,7 @@ $('#boom').onclick=()=>{if(t0==null)return;const s=(performance.now()-t0)/1000,k
 function tabTo(t){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));sheetOpen()}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>tabTo(b.dataset.t));
 function setFocus(on){document.body.classList.toggle('focus',on);$('#sheet').classList.toggle('hide',on);$('#fFoc').classList.toggle('on',on);
-  if(radarLayer)radarLayer.setOpacity(on?.9:.75);store.set('focus',on)}
+  if(radarLayer)radarLayer.setOpacity(on?.9:.75);store.set('focus',on);setTimeout(()=>map.invalidateSize(),300)}
 $('#fFoc').onclick=()=>setFocus(!document.body.classList.contains('focus'));
 $('#showp').onclick=()=>setFocus(false);
 $('#legend').onclick=()=>{$('#legend').classList.toggle('sm');store.set('legsm',$('#legend').classList.contains('sm'))};if(store.get('legsm',false))$('#legend').classList.add('sm');
