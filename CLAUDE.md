@@ -8,7 +8,7 @@ The owner talks in Hebrew; the UI is Hebrew RTL. Reply in Hebrew.
 - `sw.js`: minimal service worker, only so phones can show rain-alert notifications.
 - `preview.png`: link preview image (og:image) for WhatsApp.
 - `tests/smoke.cjs` + `tests/tiles/` (drawn by `tests/make_tiles.py`): Playwright smoke test with a mocked scene whose
-  right answers are known; fails if the timing is off. Also `SCENE=dry` and `SCENE=ahead`. Run all three after any change.
+  right answers are known; fails if the timing is off. Also `SCENE=dry`, `SCENE=ahead`, `SCENE=tail`. Run all four after any change.
 - `tests/hindcast.cjs`: scores the forecast against what the radar really showed later (needs a rainy day + network).
   Any change to the rain logic must not make its numbers worse.
 
@@ -35,12 +35,15 @@ The pure maths sits between `NC-CORE-START` and `NC-CORE-END` in `index.html`; `
   (`a·L + (1−L)·wide-area share`, `L = 0.9·c·exp(-age/tau)`), `z[t]` = strength.
 - Spells (`summarize`): stretches with `a ≥ 0.5` (or half of their own peak for small far clouds); chance = mean `p` of the
   first 10 min. Timing range shown = ±`slack(min)` (3 + 0.3·lead), taken from the measured errors.
-- Picture age (`lag`) = time since the frame timestamp + `LAT` (5 min: the scans inside a frame are older than its
-  timestamp; the owner stood in heavy rain while the app said "in 7 min") + the user's own correction: the buttons
+- Picture age (`lag`) = time since the frame timestamp + `LAT` (2 min, a guess) + the user's own correction: the buttons
   "☔ יורד עליי עכשיו" / "☀ יבש אצלי" move the clouds forward by the gap, kept 45 min (`sr_fb`). The frame-vs-frame
   hindcast cannot see this delay, only people outside can.
+- "Now" is never decided from one computed position: the owner twice stood in rain at the edge of a narrow band while
+  the app said "in 7 min" / "small chance". `tail` = rain anywhere on the stretch between "picture is live" and the
+  assumed age → headline "rain now, back edge". A spell starting within 4 min → "מתחיל ממש עכשיו".
+  Headline and sub-line must never disagree (no "small chance" next to "you are at the edge of a rain cloud").
 - Auto refresh: on return to the tab and every 3 min while open (radar + weather only, `refreshAll(true)`); the answer is
-  recounted every minute. A spell starting within 4 min is worded "מתחיל ממש עכשיו".
+  recounted every minute. 
 - Driving mode: `yourSpeed` from GPS; the orange track and its 15/30/60 min marks use the relative motion (`relMotion`).
 - The forecast model (Open-Meteo minutely_15) is only a second opinion in the notes.
 - What the real-data check showed (Israel, showery winter day, Dec 2026): the big error is not the speed but clouds that

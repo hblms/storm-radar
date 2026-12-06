@@ -1,7 +1,7 @@
 """Draws the mock radar scene for tests/smoke.cjs: 7 pictures, 10 minutes apart, as 2x2 tiles of 512 px (zoom 6).
 Run:  python3 tests/make_tiles.py     (needs Pillow)
 You stand at 32.7,35.3. Everything moves FROM 250 degrees at 50 km/h (the mocked model wind says 60 km/h).
-In the newest picture (f0; its timestamp is 5 minutes old and the app adds LAT=5, so the rain in it is 10 minutes old):
+In the newest picture (f0; its timestamp is 8 minutes old and the app adds LAT=2, so the rain in it is 10 minutes old):
   - light rain (24 dBZ) over you, its back edge 25 km upwind  -> it stops ~20 min from now
   - a strong cell (30 dBZ rim, 45 dBZ core) from 50 to 64 km upwind -> it arrives ~50 min from now
   - two clouds off your track that never reach you"""

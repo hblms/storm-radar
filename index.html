@@ -548,7 +548,7 @@ function relMotion(){const M=S.mot;if(!M)return null;let e=M.e,n=M.n;
   return{e,n,spd:Math.hypot(e,n),from:(Math.atan2(e,n)*180/Math.PI+540)%360,mv}}
 
 /* ---------- the rain answer for your spot ---------- */
-const LAT=5;
+const LAT=2;
 function analyzeCells(){cellsLayer.clearLayers();cells=[];if(!RG)return;const{g,W,x0,y0,lab}=RG,k=kmPx();
   setMotion();
   /* how old is the rain in the picture? time since its timestamp + LAT (the radar scans inside a picture are older
@@ -578,7 +578,11 @@ function analyzeCells(){cellsLayer.clearLayers();cells=[];if(!RG)return;const{g,
     L.polyline([[S.lat,S.lon],endPt],{color:'#ff5d73',weight:4,pane:'over',interactive:false}).addTo(cellsLayer);
     L.tooltip({permanent:true,direction:'top',className:'cell',pane:'over'}).setLatLng(endPt)
       .setContent('☀ כאן נגמר הגשם שמעליכם<small>'+esc('יעבור אתכם בעוד ~'+inMin(sm.now.e))+'</small>').addTo(cellsLayer)}
-  S.nc={nc,sm,lag,fbd,mv,rel:RM.spd,count:cells.length,P:RG.P};drawUpwind();renderEta();checkAlert();
+  /* the age of the picture is never known to the minute, and a narrow band crosses you in a few minutes. So also look
+     at every age from "the picture is live" up to the assumed age: rain anywhere on that stretch = rain on you now */
+  let tail=null;if(!sm.now){const bk=nowcast(g,W,ux,uy,cv,[0,0],0,RG.P||{c:.85,tau:60},Math.ceil(lag),sig);let z=0;
+    for(let t=0;t<=bk.hor;t++)if(bk.a[t]>=.5&&bk.z[t]>z)z=bk.z[t];if(z)tail={z}}
+  S.nc={nc,sm,tail,lag,fbd,mv,rel:RM.spd,count:cells.length,P:RG.P};drawUpwind();renderEta();checkAlert();
   ST.cells=cells.length+' עננים'}
 
 /* ---------- one combined rain answer: radar (observed) first, weather model second ---------- */
@@ -601,20 +605,24 @@ function renderEta(){const m=S.model,N=S.nc,eta=$('#eta');if(!m&&!N)return;
       if(m&&m.pr&&!now.open){const i=m.pr.findIndex((x,j)=>j>0&&x<0.1&&m.pr[j-1]>=0.1),mm=i>0?i*15:null;
         if(mm!=null&&Math.abs(mm-now.e)>30)notes.push('מודל התחזית מעריך שהגשם ייפסק רק בעוד ~'+mm+' דק׳. לטווח הקרוב המכ״ם מדויק יותר.')}
       if(N.mv&&N.rel<20)notes.push('🚗 אתם נוסעים כמעט באותו כיוון ומהירות כמו הענן, אז אתם "נוסעים איתו". כדי לצאת ממנו מהר צריך לנסוע נגד כיוון העננים.')}
+    else if(N.tail&&!(nx&&nx.s<=4&&nx.p>=.3)){cls='alert w';const l=LV[lv=Math.max(0,lvOf(N.tail.z))];ic=l.ic;lvCap='עכשיו';big=l.w+' עכשיו';
+      sub='אתם בקצה האחורי של הענן. הוא אמור לעבור אתכם <b>ממש בדקות הקרובות</b>';
+      if(nx)notes.push('<b>אחריו:</b> '+esc(rainWord(nx.zk))+' בסביבות '+clock(nx.s)+' (סיכוי '+pct(nx.p)+').');else notes.push('אחריו המכ״ם לא רואה עוד גשם בדרך אליכם.');
+      notes.push('המכ״ם מתעדכן רק כל 10 דקות, ורצועת גשם צרה חולפת בתוך דקות ספורות. לכן בקצוות של ענן אי אפשר לדייק יותר מ"עכשיו / עוד רגע".')}
     else if(nx){const l=LV[lv=Math.max(0,lvOf(nx.zk))],hi=nx.p>=.55,mid=nx.p>=.3;lvCap='בשיא';cls='alert w';ic=hi?l.ic:'🌦';
       chips.push('סיכוי '+(hi?'גבוה':mid?'בינוני':'נמוך')+' · '+pct(nx.p));
       const soon=nx.s<=4;
-      big=soon&&mid?l.w+' מתחיל ממש עכשיו':(hi?'':mid?'אולי ':'סיכוי קטן ל')+l.w+(nx.s<1?' ממש עכשיו':' בעוד ~'+inMin(nx.s));
-      sub=nx.s<1?'אתם בשולי ענן גשם'+(nx.open?'':' · עד בערך '+clock(nx.e)):soon?'הענן כבר ממש מעליכם או יגיע בדקות הקרובות'+(nx.open?'':' · נמשך עד בערך <b>'+clock(nx.e)+'</b>'):'מתחיל בסביבות <b>'+clock(nx.s)+'</b>'+(nx.open?'':' · נמשך ~'+inMin(nx.e-nx.s+1))+'<br><span class="rng">טווח סביר להתחלה: '+span(nx.s)+'</span>';
+      big=soon?(mid?'':'אולי ')+l.w+' מתחיל ממש עכשיו':(hi?'':mid?'אולי ':'סיכוי קטן ל')+l.w+' בעוד ~'+inMin(nx.s);
+      sub=soon?(mid?'הענן כבר ממש מעליכם או יגיע בדקות הקרובות':'ענן גשם קטן ממש לידכם. ייתכן שיעבור בדיוק מעליכם, וייתכן שלא')+(nx.open?'':' · עד בערך <b>'+clock(nx.e)+'</b>'):'מתחיל בסביבות <b>'+clock(nx.s)+'</b>'+(nx.open?'':' · נמשך ~'+inMin(nx.e-nx.s+1))+'<br><span class="rng">טווח סביר להתחלה: '+span(nx.s)+'</span>';
       if(hi)chips.push('~'+fmtMm(nx.mm)+' מ״מ');
-      else if(!(soon&&mid))notes.push(mid?'יש ענן גשם בדרך אליכם, אבל לא בטוח שהוא ישרוד עד שיגיע, או שלא יחלוף ממש לידכם.':'יש ענן גשם קטן באזור. הסיכוי שיעבור בדיוק מעליכם נמוך, אבל הוא קיים.');
+      else if(!soon)notes.push(mid?'יש ענן גשם בדרך אליכם, אבל לא בטוח שהוא ישרוד עד שיגיע, או שלא יחלוף ממש לידכם.':'יש ענן גשם קטן באזור. הסיכוי שיעבור בדיוק מעליכם נמוך, אבל הוא קיים.');
       if(lvOf(nx.pk)>Math.max(2,lv))notes.push('בלב הענן יש '+esc(rainWord(nx.pk))+'. אם הוא יעבור בדיוק מעליכם, זה יהיה בסביבות '+clock(nx.pkT)+'.');
       const n2=sm.runs.find(r=>r.s>nx.e);if(n2&&!nx.open)notes.push('<b>אחריו:</b> '+esc(rainWord(n2.zk))+' נוסף בסביבות '+clock(n2.s)+' (סיכוי '+pct(n2.p)+').');
       if(hi&&m&&!m.now&&m.k<0)notes.push('מודל התחזית לא צופה גשם, אבל המכ״ם רואה את הענן עכשיו, ולשעה הקרובה המכ״ם אמין יותר.')}
     else if(m&&(m.now||m.k>=0)){cls='alert w';ic='🌦';big=m.now?'אולי יורד גשם עכשיו':'אולי גשם בעוד ~'+(m.k*15||'פחות מ-15')+' דק׳';
       sub=m.now?'כך לפי מודל התחזית, אבל המכ״ם לא רואה גשם מעליכם. כנראה יבש, או טפטוף חלש מדי בשביל המכ״ם.':'כך לפי מודל התחזית. המכ״ם עוד לא רואה גשם בדרך אליכם, אז ייתכן שהוא ייווצר בדרך או יגיע מאוחר יותר.'}
     else{big='לא צפוי גשם בשעתיים הקרובות';sub=sm.pmax>=.12?'יש עננים באזור, אבל לא בדרך אליכם':'המכ״ם נקי בכיוון שממנו מגיעים העננים';chips.push('סיכוי '+pct(sm.pmax))}
-    const L=.9*N.P.c*Math.exp(-((now?now.e:nx?nx.s:30)+N.lag)/N.P.tau);
+    const L=.9*N.P.c*Math.exp(-((now?now.e:N.tail?0:nx?nx.s:30)+N.lag)/N.P.tau);
     chips.push('ביטחון '+(L>=.6?'גבוה':L>=.38?'בינוני':'נמוך'));
     if(N.mv)notes.push('🚗 החישוב כולל את הנסיעה שלכם ('+Math.round(N.mv.spd)+' קמ״ש) ומתעדכן לבד.')}
   else if(m.now||m.k>=0){cls='alert w';ic='🌦';big=m.now?'יורד גשם עכשיו':'גשם בעוד ~'+(m.k*15||'פחות מ-15')+' דק׳';sub='לפי מודל התחזית בלבד (המכ״ם לא נטען)'}
@@ -630,7 +638,7 @@ function renderEta(){const m=S.model,N=S.nc,eta=$('#eta');if(!m&&!N)return;
   eta.innerHTML='<div class="hero"><div class="hic">'+ic+'</div><div><div class="big">'+big+'</div><div class="hsub">'+sub+'</div></div></div>'+drops+
     (chips.length?'<div class="chipsr">'+chips.map(c=>'<span>'+esc(c)+'</span>').join('')+'</div>':'')+(N?tlHTML(N.nc):'')+
     (notes.length?'<div class="note" style="margin:8px 0 0">'+notes.join('<br>')+'</div>':'')+
-    (N?'<div class="fb"><span>לא מתאים למה שבחוץ?</span>'+(N.sm.now?'<button class="btn" data-fb="dry">☀ יבש אצלי</button>':'<button class="btn" data-fb="wet">☔ יורד עליי עכשיו</button>')+'</div>':'')+
+    (N&&!(N.tail&&!N.sm.now)?'<div class="fb"><span>לא מתאים למה שבחוץ?</span>'+(N.sm.now?'<button class="btn" data-fb="dry">☀ יבש אצלי</button>':'<button class="btn" data-fb="wet">☔ יורד עליי עכשיו</button>')+'</div>':'')+
     (how.length?'<details class="how"><summary>איך חישבנו?</summary>'+how.join('<br>')+'</details>':'');
   tlBind(N&&N.nc)}
 /* you are the best rain gauge: if the answer does not match the sky, the clouds are further along than the radar
@@ -805,7 +813,7 @@ async function notify(title,body){toast(title+' · '+body);beep();try{navigator.
   if(!('Notification'in window)||Notification.permission!=='granted')return;
   try{const r=await navigator.serviceWorker?.getRegistration();if(r){await r.showNotification(title,{body,tag:'rain',renotify:true,vibrate:[300,150,300]});return}}catch(e){}
   try{new Notification(title,{body,tag:'rain'})}catch(e){}}
-function checkAlert(){if(!alOn)return;const N=S.nc;if(!N||N.sm.now)return;const x=N.sm.next,lim=store.get('alMin',20);if(!x||x.p<.45||x.s>lim)return;
+function checkAlert(){if(!alOn)return;const N=S.nc;if(!N||N.sm.now||N.tail)return;const x=N.sm.next,lim=store.get('alMin',20);if(!x||x.p<.45||x.s>lim)return;
   const arrive=Date.now()+x.s*60000;if(alLast&&Math.abs(arrive-alLast)<15*60000)return; /* same cloud: warn once */
   alLast=arrive;notify('☔ '+rainWord(x.zk)+' מתקרב!','בעוד ~'+inMin(x.s)+' (בערך ב-'+hm(new Date(arrive))+') · סיכוי '+pct(x.p)+(x.open?'':' · נמשך ~'+inMin(x.e-x.s+1)))}
 function setAlert(on){alOn=on;$('#fAl').classList.toggle('on',on);$('#alRow').hidden=!on;store.set('alert',on);clearInterval(alTimer);
