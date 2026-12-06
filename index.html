@@ -462,8 +462,6 @@ function analyzeCells(quiet){cellsLayer.clearLayers();cells=[];if(!RG)return;con
       .setContent((edge?'☁ הגשם נמשך עוד מעבר לזה':'☀ כאן נגמר הענן שמעליכם')+'<small>'+esc('יעבור אתכם בעוד ~'+stop.min+' דק׳')+'</small>').addTo(cellsLayer)}
   else if(now&&c0far(now))now=null;
   S.radar={now,nx,stop,count:cells.length};renderEta();checkAlert();
-  if(nx&&!quiet){const fit=()=>{if(!map.getBounds().contains([nx.lat,nx.lon]))map.fitBounds(L.latLngBounds([[S.lat,S.lon],[nx.lat,nx.lon]]).pad(.35),{maxZoom:10})};
-    map._animatingZoom?map.once('zoomend',()=>setTimeout(fit,50)):fit()}
   ST.cells=cells.length+' עננים'}
 $('#fWnd').onclick=e=>{windOn=!windOn;e.currentTarget.classList.toggle('on',windOn);windOn?loadArrows().catch(()=>{}):arrows.clearLayers()};
 
