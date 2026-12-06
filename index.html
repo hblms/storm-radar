@@ -86,9 +86,10 @@ body.focus .top{background:none}
 #boltRes b{white-space:normal;font-size:17px}
 .dirs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
 .dirs .btn{padding:0 4px;font-size:14px}
-.secs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:6px}
-.secs .btn{padding:0;font-size:15px}
-#secIn{flex:1;min-width:0;min-height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font:500 16px Rubik,sans-serif;padding:0 10px}
+.secv{font:700 22px Rubik,sans-serif;text-align:center;margin:6px 0 2px;color:var(--bolt)}
+.secrow{display:flex;align-items:center;gap:10px;direction:ltr}
+.secrow .pm{flex:none;width:48px;min-height:48px;padding:0;font-size:26px;line-height:1}
+#secIn{flex:1;min-width:0;height:44px;accent-color:#ffd23f;touch-action:pan-y}
 .dirs .btn.on{background:var(--bolt);color:#1a1a0a;border-color:var(--bolt)}
 .boltmk{font-size:30px;line-height:1;filter:drop-shadow(0 0 6px #ffd23f)}
 .cell.bolt{background:#ffd23f;color:#14210f;font-size:13px;outline:3px solid #fff}
@@ -182,9 +183,9 @@ body.focus .top{background:none}
         <div class="dirs" id="dirs"></div>
       </div>
       <div class="card" style="margin-bottom:10px">
-        <small>ספרתם לבד? כמה שניות עברו בין הברק לרעם (ובחרו כיוון למעלה):</small>
-        <div class="secs" id="secs"></div>
-        <div class="row" style="margin-top:6px"><input id="secIn" type="number" inputmode="decimal" min="0.5" max="120" step="0.5" placeholder="שניות" aria-label="שניות בין ברק לרעם"><button class="btn" id="secGo">הראה במפה</button></div>
+        <small>ספרתם לבד? גררו לכמה שניות עברו בין הברק לרעם (ובחרו כיוון למעלה):</small>
+        <div class="secv" id="secV">3 שנ׳ = 1.0 ק״מ</div>
+        <div class="secrow"><button class="btn pm" id="secMinus" aria-label="פחות חצי שנייה">−</button><input id="secIn" type="range" min="0.5" max="45" step="0.5" value="3" aria-label="שניות בין ברק לרעם"><button class="btn pm" id="secPlus" aria-label="עוד חצי שנייה">+</button></div>
       </div>
       <p class="note">איך זה עובד: האור של הברק מגיע מיד, והקול של הרעם עובר כ-343 מטר בשנייה. כל 3 שניות של המתנה ≈ קילומטר אחד. האפליקציה מחפשת על המכ״ם ענן במרחק הזה (ובכיוון שבחרתם) ומסמנת אותו במפה.</p>
     </section>
@@ -610,11 +611,11 @@ function showBolt(km,dir){boltLayer.clearLayers();lastBolt={km,dir};
   R.scrollIntoView({block:'nearest',behavior:'smooth'})}
 function drawLog(){$('#tLog').innerHTML=logT.slice(-5).reverse().map((l,i)=>`<li data-i="${logT.length-1-Math.min(i,logT.length-1)}"><span>${esc(l.at)}</span><span>${esc(l.s)} שנ׳ → <b>${esc(l.km)} ק״מ</b> · במפה</span></li>`).join('')}
 $('#tLog').onclick=e=>{const li=e.target.closest('li[data-i]');if(!li)return;const l=logT[+li.dataset.i];if(l)showBolt(+l.km,l.dir??boltDir)};
-function manualBolt(sec){if(!(sec>0))return;const km=sec*0.343,dir=boltDir;$('#tVal').textContent=km.toFixed(1)+' ק״מ';
-  logT.push({at:hm(new Date()),s:(+sec).toFixed(1),km:km.toFixed(1),dir});store.set('thunder',logT.slice(-20));drawLog();showBolt(km,dir)}
-$('#secs').innerHTML=[2,3,4,5,6,8,10,12,15,20,25,30].map(n=>`<button class="btn" data-s="${n}">${n} שנ׳</button>`).join('');
-$('#secs').onclick=e=>{const b=e.target.closest('[data-s]');if(b)manualBolt(+b.dataset.s)};
-$('#secGo').onclick=()=>manualBolt(parseFloat($('#secIn').value));$('#secIn').onkeydown=e=>{if(e.key==='Enter')manualBolt(parseFloat(e.target.value))};
+{const inp=$('#secIn'),show=()=>{const v=+inp.value;$('#secV').textContent=v+' שנ׳ = '+(v*0.343).toFixed(1)+' ק״מ'};
+  let tm=null;const go=()=>{show();clearTimeout(tm);tm=setTimeout(()=>{const v=+inp.value;$('#tVal').textContent=(v*0.343).toFixed(1)+' ק״מ';showBolt(v*0.343,boltDir)},250)};
+  inp.addEventListener('input',go);
+  const step=d=>{inp.value=Math.min(45,Math.max(.5,+inp.value+d));go()};
+  $('#secMinus').onclick=()=>step(-.5);$('#secPlus').onclick=()=>step(.5);show()}
 $('#flash').onclick=()=>{t0=performance.now();$('#boom').disabled=false;$('#tVal').textContent='סופרים…'};
 $('#boom').onclick=()=>{if(t0==null)return;const s=(performance.now()-t0)/1000,km=s*0.343;t0=null;$('#boom').disabled=true;
   const dir=cmpOn&&S.heading!=null?Math.round(S.heading):boltDir;
