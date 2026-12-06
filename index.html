@@ -82,6 +82,8 @@ body.focus .top{background:none}
 .legend div{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .legend i{width:16px;height:12px;border-radius:3px;flex:none;border:1px solid #0004}
 .legend.off{display:none}
+.alrow{display:flex;align-items:center;gap:8px;margin:2px 0 8px;font-size:14px;color:var(--dim)}
+.alrow select{min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 15px Rubik,sans-serif;padding:0 6px}
 .plph img{display:block;width:100%;max-height:150px;object-fit:cover;border-radius:10px;margin-bottom:2px;background:#0f2029}
 #boltRes b{white-space:normal;font-size:17px}
 .dirs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
@@ -118,6 +120,7 @@ body.focus .top{background:none}
   <button class="fab ref" id="fRef" title="רענון" aria-label="רענון כל הנתונים"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
   <button class="fab" id="fFoc" title="מפה בלבד" aria-label="מפה בלבד"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <button class="fab" id="fLoc" title="למיקום שלי" aria-label="למיקום שלי"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button class="fab" id="fAl" title="התראת גשם" aria-label="התראה כשענן גשם מתקרב">🔔</button>
   <button class="fab" id="fDrv" title="מצב נסיעה" aria-label="מצב נסיעה">🚗</button>
   <button class="fab" id="fCmp" title="מצב מצפן" aria-label="מצב מצפן"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor"/></svg></button>
   <button class="fab on" id="fRad" title="מכ״ם גשם">גשם</button>
@@ -144,6 +147,7 @@ body.focus .top{background:none}
   <div class="body">
     <section class="pane on" id="p-wx">
       <div id="locHelp" class="alert e" hidden></div>
+      <div class="alrow" id="alRow" hidden><span>🔔 להתריע כשענן במרחק</span><select id="alMin" aria-label="כמה דקות לפני"><option value="10">10</option><option value="15">15</option><option value="20">20</option><option value="30">30</option><option value="45">45</option></select><span>דק׳ ממני</span></div>
       <div id="eta" class="alert">לוחצים על כפתור הרענון הכחול כדי לטעון נתונים</div>
       <div class="grid" id="wxGrid"></div>
       <div class="note">תחזית גשם לשעות הקרובות (כל עמודה = רבע שעה):</div>
@@ -451,7 +455,7 @@ function analyzeCells(quiet){cellsLayer.clearLayers();cells=[];if(!RG)return;con
     L.tooltip({permanent:true,direction:'top',className:'cell',pane:'over'}).setLatLng(endPt)
       .setContent((edge?'☁ הגשם נמשך עוד מעבר לזה':'☀ כאן נגמר הענן שמעליכם')+'<small>'+esc('יעבור אתכם בעוד ~'+stop.min+' דק׳')+'</small>').addTo(cellsLayer)}
   else if(now&&c0far(now))now=null;
-  S.radar={now,nx,stop,count:cells.length};renderEta();
+  S.radar={now,nx,stop,count:cells.length};renderEta();checkAlert();
   if(nx&&!quiet){const fit=()=>{if(!map.getBounds().contains([nx.lat,nx.lon]))map.fitBounds(L.latLngBounds([[S.lat,S.lon],[nx.lat,nx.lon]]).pad(.35),{maxZoom:10})};
     map._animatingZoom?map.once('zoomend',()=>setTimeout(fit,50)):fit()}
   ST.cells=cells.length+' עננים'}
@@ -595,6 +599,27 @@ function age(){if(!lastRef)return;const m=Math.floor((Date.now()-lastRef)/60000)
   $('#cAge').style.borderColor=m>=10?'var(--bolt)':''}
 setInterval(age,30000);
 $('#fRef').onclick=refreshAll;
+/* ---------- rain alert: refresh every 5 minutes while the page is open, and warn when a rain cloud is on its way ---------- */
+let alOn=false,alTimer=null,alLast=null;
+$('#alMin').value=String(store.get('alMin',20));$('#alMin').onchange=e=>{store.set('alMin',+e.target.value);alLast=null;checkAlert()};
+function beep(){try{const a=new(window.AudioContext||window.webkitAudioContext)();[0,.25].forEach(t=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=880;g.gain.setValueAtTime(.25,a.currentTime+t);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+t+.2);o.connect(g).connect(a.destination);o.start(a.currentTime+t);o.stop(a.currentTime+t+.2)})}catch(e){}}
+async function notify(title,body){toast(title+' · '+body);beep();try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}
+  if(!('Notification'in window)||Notification.permission!=='granted')return;
+  try{const r=await navigator.serviceWorker?.getRegistration();if(r){await r.showNotification(title,{body,tag:'rain',renotify:true,vibrate:[300,150,300]});return}}catch(e){}
+  try{new Notification(title,{body,tag:'rain'})}catch(e){}}
+function checkAlert(){if(!alOn)return;const r=S.radar;if(!r||r.stop||!r.nx)return;const x=r.nx,lim=store.get('alMin',20);if(x.eta>lim)return;
+  const arrive=Date.now()+x.eta*60000;if(alLast&&Math.abs(arrive-alLast)<15*60000)return; /* same cloud: warn once */
+  alLast=arrive;notify('☔ ענן גשם מתקרב!','מגיע אליכם בעוד ~'+x.eta+' דק׳ (בערך ב-'+hm(new Date(arrive))+'): '+rainWord(x.max)+', ~'+fmtMm(x.mm)+' מ״מ')}
+function setAlert(on){alOn=on;$('#fAl').classList.toggle('on',on);$('#alRow').hidden=!on;store.set('alert',on);clearInterval(alTimer);
+  if(on){alTimer=setInterval(()=>{if(Date.now()-alRef>4*60000){alRef=Date.now();refreshAll()}},60000)}}
+let alRef=Date.now();document.addEventListener('visibilitychange',()=>{if(alOn&&!document.hidden&&Date.now()-alRef>4*60000){alRef=Date.now();refreshAll()}});
+$('#fAl').onclick=async()=>{if(alOn){setAlert(false);toast('התראת גשם כבויה');return}
+  if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+  let p='Notification'in window?Notification.permission:'denied';if(p==='default')try{p=await Notification.requestPermission()}catch(e){}
+  setAlert(true);alLast=null;tabTo('wx');
+  toast(p==='granted'?'התראת גשם פועלת: הנתונים מתרעננים כל 5 דקות כל עוד הדף פתוח':'התראות מערכת חסומות בדפדפן, אז ההתראה תופיע רק בתוך הדף (עם צליל ורטט). הדף מתרענן כל 5 דקות');
+  if(S.radar)checkAlert()};
+if(store.get('alert',false)){setAlert(true);if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}
 /* ---------- driving mode: follow the GPS, use your own speed and heading, recompute as you go ---------- */
 let driveOn=false,watchId=null,lastFix=null,lastCalc=0,lastFull=0;
 function onFix(p){const c=p.coords,t=p.timestamp||Date.now();
