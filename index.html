@@ -33,11 +33,13 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .fab svg{width:24px;height:24px}
 .sheet{position:fixed;z-index:600;inset-inline:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:6px 14px calc(env(safe-area-inset-bottom) + 10px);max-height:58vh;display:flex;flex-direction:column;transition:max-height .25s}
 .sheet.min{max-height:118px}
-.grip{width:44px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 6px;cursor:pointer;border:0;padding:0}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}
+.sheet.drag{transition:none!important}
+.grip{display:block;flex:none;width:100%;height:30px;margin:-6px 0 2px;background:transparent;border:0;padding:0;cursor:ns-resize;touch-action:none;position:relative}
+.grip::after{content:'';position:absolute;left:50%;top:12px;width:56px;height:6px;margin-left:-28px;border-radius:9px;background:#9fb3bd}
+.tabs{flex:none;display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}
 .tab{flex:1 0 auto;min-height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--dim);font:500 15px Rubik,sans-serif;padding:0 12px;cursor:pointer}
 .tab.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.body{overflow-y:auto;padding-bottom:6px}
+.body{overflow-y:auto;padding-bottom:6px;flex:1 1 auto;min-height:0}
 .pane{display:none}.pane.on{display:block}
 .btn{min-height:44px;border-radius:12px;border:1px solid var(--line);background:#1b3440;color:var(--ink);font:500 15px Rubik,sans-serif;padding:0 14px;cursor:pointer}
 .btn.y{background:var(--bolt);color:#1a1a0a;border-color:var(--bolt);font-weight:700}
@@ -84,6 +86,9 @@ body.focus .top{background:none}
 #boltRes b{white-space:normal;font-size:17px}
 .dirs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
 .dirs .btn{padding:0 4px;font-size:14px}
+.secs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:6px}
+.secs .btn{padding:0;font-size:15px}
+#secIn{flex:1;min-width:0;min-height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font:500 16px Rubik,sans-serif;padding:0 10px}
 .dirs .btn.on{background:var(--bolt);color:#1a1a0a;border-color:var(--bolt)}
 .boltmk{font-size:30px;line-height:1;filter:drop-shadow(0 0 6px #ffd23f)}
 .cell.bolt{background:#ffd23f;color:#14210f;font-size:13px;outline:3px solid #fff}
@@ -114,7 +119,7 @@ body.focus .top{background:none}
   <button class="fab" id="fLoc" title="למיקום שלי" aria-label="למיקום שלי"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="fab" id="fCmp" title="מצב מצפן" aria-label="מצב מצפן"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor"/></svg></button>
   <button class="fab on" id="fRad" title="מכ״ם גשם">גשם</button>
-  <button class="fab on" id="fWnd" title="חיצי עננים">חיצים</button>
+  <button class="fab" id="fWnd" title="חיצי עננים">חיצים</button>
   <button class="fab on" id="fPl" title="טיסות">✈</button>
 </div>
 
@@ -175,6 +180,11 @@ body.focus .top{background:none}
       <div class="card" style="margin-bottom:10px">
         <small>מאיזה כיוון ראיתם את הברק? (לא חובה, עוזר למצוא את הענן. במצב מצפן זה נקבע לבד)</small>
         <div class="dirs" id="dirs"></div>
+      </div>
+      <div class="card" style="margin-bottom:10px">
+        <small>ספרתם לבד? כמה שניות עברו בין הברק לרעם (ובחרו כיוון למעלה):</small>
+        <div class="secs" id="secs"></div>
+        <div class="row" style="margin-top:6px"><input id="secIn" type="number" inputmode="decimal" min="0.5" max="120" step="0.5" placeholder="שניות" aria-label="שניות בין ברק לרעם"><button class="btn" id="secGo">הראה במפה</button></div>
       </div>
       <p class="note">איך זה עובד: האור של הברק מגיע מיד, והקול של הרעם עובר כ-343 מטר בשנייה. כל 3 שניות של המתנה ≈ קילומטר אחד. האפליקציה מחפשת על המכ״ם ענן במרחק הזה (ובכיוון שבחרתם) ומסמנת אותו במפה.</p>
     </section>
@@ -311,9 +321,9 @@ async function loadWx(){
   drawUpwind();updateCompassHint();ST.wx=hm(new Date())}
 
 /* ---------- cloud-motion arrows over the visible map (wind at ~3 km, where rain clouds ride) ---------- */
-let windOn=true;
-async function loadArrows(){arrows.clearLayers();if(!windOn)return;
-  const b=map.getBounds().pad(-0.08),N=4,la=[],lo=[];
+let windOn=false;
+async function loadArrows(){arrows.clearLayers();if(!windOn){ST.wind='כבויים';return}
+  const b=map.getBounds().pad(-0.12),N=3,la=[],lo=[];
   for(let i=0;i<N;i++)for(let k=0;k<N;k++){la.push((b.getSouth()+(i+.5)*(b.getNorth()-b.getSouth())/N).toFixed(3));lo.push((b.getWest()+(k+.5)*(b.getEast()-b.getWest())/N).toFixed(3))}
   let j=await getJSON('https://api.open-meteo.com/v1/forecast?latitude='+la.join(',')+'&longitude='+lo.join(',')+'&hourly=wind_direction_700hPa,wind_speed_700hPa&forecast_days=2&timezone=GMT');
   if(!Array.isArray(j))j=[j];const hr=new Date().toISOString().slice(0,13);
@@ -600,6 +610,11 @@ function showBolt(km,dir){boltLayer.clearLayers();lastBolt={km,dir};
   R.scrollIntoView({block:'nearest',behavior:'smooth'})}
 function drawLog(){$('#tLog').innerHTML=logT.slice(-5).reverse().map((l,i)=>`<li data-i="${logT.length-1-Math.min(i,logT.length-1)}"><span>${esc(l.at)}</span><span>${esc(l.s)} שנ׳ → <b>${esc(l.km)} ק״מ</b> · במפה</span></li>`).join('')}
 $('#tLog').onclick=e=>{const li=e.target.closest('li[data-i]');if(!li)return;const l=logT[+li.dataset.i];if(l)showBolt(+l.km,l.dir??boltDir)};
+function manualBolt(sec){if(!(sec>0))return;const km=sec*0.343,dir=boltDir;$('#tVal').textContent=km.toFixed(1)+' ק״מ';
+  logT.push({at:hm(new Date()),s:(+sec).toFixed(1),km:km.toFixed(1),dir});store.set('thunder',logT.slice(-20));drawLog();showBolt(km,dir)}
+$('#secs').innerHTML=[2,3,4,5,6,8,10,12,15,20,25,30].map(n=>`<button class="btn" data-s="${n}">${n} שנ׳</button>`).join('');
+$('#secs').onclick=e=>{const b=e.target.closest('[data-s]');if(b)manualBolt(+b.dataset.s)};
+$('#secGo').onclick=()=>manualBolt(parseFloat($('#secIn').value));$('#secIn').onkeydown=e=>{if(e.key==='Enter')manualBolt(parseFloat(e.target.value))};
 $('#flash').onclick=()=>{t0=performance.now();$('#boom').disabled=false;$('#tVal').textContent='סופרים…'};
 $('#boom').onclick=()=>{if(t0==null)return;const s=(performance.now()-t0)/1000,km=s*0.343;t0=null;$('#boom').disabled=true;
   const dir=cmpOn&&S.heading!=null?Math.round(S.heading):boltDir;
@@ -607,19 +622,26 @@ $('#boom').onclick=()=>{if(t0==null)return;const s=(performance.now()-t0)/1000,k
   showBolt(km,dir);if(km<3)toast('⚠ הברק קרוב מאוד! היכנסו למבנה או לרכב סגור')};drawLog();
 
 /* ---------- sheet & tabs ---------- */
-function tabTo(t){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));$('#sheet').classList.remove('min')}
+function tabTo(t){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));sheetOpen()}
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>tabTo(b.dataset.t));
-$('#grip').onclick=()=>$('#sheet').classList.toggle('min');
 function setFocus(on){document.body.classList.toggle('focus',on);$('#sheet').classList.toggle('hide',on);$('#fFoc').classList.toggle('on',on);
   if(radarLayer)radarLayer.setOpacity(on?.9:.75);store.set('focus',on)}
 $('#fFoc').onclick=()=>setFocus(!document.body.classList.contains('focus'));
 $('#showp').onclick=()=>setFocus(false);
 $('#legend').onclick=()=>{$('#legend').classList.toggle('sm');store.set('legsm',$('#legend').classList.contains('sm'))};if(store.get('legsm',false))$('#legend').classList.add('sm');
-/* swipe the panel down to hide it, like a phone sheet */
-let ty=null;const sh=$('#sheet');
-sh.addEventListener('touchstart',e=>{ty=sh.querySelector('.body').scrollTop>0?null:e.touches[0].clientY},{passive:true});
-sh.addEventListener('touchend',e=>{if(ty==null)return;const dy=e.changedTouches[0].clientY-ty;ty=null;
-  if(dy>60)sh.classList.contains('min')?setFocus(true):sh.classList.add('min');else if(dy<-60)sh.classList.remove('min')},{passive:true});
+/* the panel: drag the bar to any height; let go near the bottom to hide it; tap the bar to fold/unfold */
+const sh=$('#sheet'),MINH=118,maxH=()=>Math.round(innerHeight*.88);
+function setSheetH(h,save){h=Math.max(MINH,Math.min(maxH(),Math.round(h)));sh.classList.remove('min');sh.style.maxHeight=sh.style.height=h+'px';if(save)store.set('sheetH',h)}
+function sheetOpen(){if(sh.offsetHeight<=MINH+4)setSheetH(Math.max(store.get('sheetH',0),innerHeight*.5),false)}
+{const h=store.get('sheetH',0);if(h)setSheetH(h,false)}
+{let y0=null,h0=0,moved=false,pid=null;const g=$('#grip');
+  g.addEventListener('pointerdown',e=>{y0=e.clientY;h0=sh.offsetHeight;moved=false;pid=e.pointerId;g.setPointerCapture(pid);sh.classList.add('drag');e.preventDefault()});
+  g.addEventListener('pointermove',e=>{if(y0==null)return;const dy=e.clientY-y0;if(Math.abs(dy)>4)moved=true;if(moved){sh.style.maxHeight=sh.style.height=Math.max(40,Math.min(maxH(),h0-dy))+'px'}});
+  const end=e=>{if(y0==null)return;const dy=e.clientY-y0;y0=null;sh.classList.remove('drag');
+    if(!moved){sh.offsetHeight>MINH+4?setSheetH(MINH,false):setSheetH(Math.max(store.get('sheetH',0),innerHeight*.5),false);return}
+    const h=h0-dy;if(h<MINH*.6){setSheetH(Math.max(store.get('sheetH',MINH),MINH),false);setFocus(true)}else setSheetH(h,true)};
+  g.addEventListener('pointerup',end);g.addEventListener('pointercancel',end);
+  addEventListener('resize',()=>{if(sh.style.height)setSheetH(sh.offsetHeight,false)})}
 $('#fRad').addEventListener('click',()=>{$('#legend').classList.toggle('off',!radarOn);radarOn?cellsLayer.addTo(map):map.removeLayer(cellsLayer)});
 if(store.get('focus',false))setFocus(true);
 
