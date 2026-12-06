@@ -84,6 +84,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 .tlx span{position:absolute;top:2px;transform:translateX(50%);white-space:nowrap}
 .tlx span:first-child{transform:none}.tlx span:last-child{transform:translateX(100%)}
 .tlr{font-size:13px;min-height:20px;margin-top:2px}
+.fb{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--dim)}
+.fb .btn{min-height:36px;font-size:14px;padding:0 12px}
 .how{margin-top:8px;font-size:13px;color:var(--dim)}
 .how summary{cursor:pointer;color:var(--rain);font-weight:500;padding:4px 0}
 .list{list-style:none;margin:0;padding:0}
@@ -207,7 +209,7 @@ body.focus .top{background:none}
         <button class="btn" data-m="sat">לוויין</button>
         <button class="btn" data-m="topo">טופוגרפית</button>
       </div>
-      <p class="note">איך נולדים הזמנים: מודדים בתמונות המכ״ם של השעה האחרונה לאן ובאיזו מהירות העננים זזים, ומזיזים אותם קדימה דקה אחרי דקה. עננים גם נולדים ונעלמים בדרך, ולכן לכל זמן יש טווח וסיכוי. כדאי לרענן כל 10 דקות.</p>
+      <p class="note">איך נולדים הזמנים: מודדים בתמונות המכ״ם של השעה האחרונה לאן ובאיזו מהירות העננים זזים, ומזיזים אותם קדימה דקה אחרי דקה. עננים גם נולדים ונעלמים בדרך, ולכן לכל זמן יש טווח וסיכוי. הנתונים מתרעננים לבד בכל כניסה וכל 3 דקות.</p>
       <p class="note">מכ״ם: RainViewer (מתעדכן כל 10 דק׳, חד עד זום ארצי) · תחזית וחיצי עננים: Open-Meteo. מכ״ם מפורט של ישראל: <a href="https://ims.gov.il/he/radar" target="_blank" rel="noopener">השירות המטאורולוגי</a>.</p>
     </section>
 
@@ -546,9 +548,13 @@ function relMotion(){const M=S.mot;if(!M)return null;let e=M.e,n=M.n;
   return{e,n,spd:Math.hypot(e,n),from:(Math.atan2(e,n)*180/Math.PI+540)%360,mv}}
 
 /* ---------- the rain answer for your spot ---------- */
+const LAT=5;
 function analyzeCells(){cellsLayer.clearLayers();cells=[];if(!RG)return;const{g,W,x0,y0,lab}=RG,k=kmPx();
   setMotion();
-  const lag=Math.min(30,Math.max(0,(Date.now()/1000-RG.t)/60)),cv=S.mot.px,RM=relMotion(),mv=RM.mv;
+  /* how old is the rain in the picture? time since its timestamp + LAT (the radar scans inside a picture are older
+     than its timestamp) + what you told us with the "it rains on me" / "dry here" buttons (kept for 45 minutes) */
+  const fb=store.get('fb',null),fbd=fb&&Date.now()-fb.t<45*60000?fb.d:0;
+  const lag=Math.min(45,Math.max(0,(Date.now()/1000-RG.t)/60+LAT+fbd)),cv=S.mot.px,RM=relMotion(),mv=RM.mv;
   const uv=mv?[Math.sin(mv.brg*Math.PI/180)*mv.spd/k/60,-Math.cos(mv.brg*Math.PI/180)*mv.spd/k/60]:[0,0];
   const ux=lon2x(S.lon)-x0,uy=lat2y(S.lat)-y0,M=S.mot,
     sig=Math.min(15,M.src==='both'?Math.max(4,M.diff/2):M.src==='radar'?6:M.src==='wind'?8:15)/k/60, /* how unsure the cloud speed is, km/h → px/min */
@@ -572,7 +578,7 @@ function analyzeCells(){cellsLayer.clearLayers();cells=[];if(!RG)return;const{g,
     L.polyline([[S.lat,S.lon],endPt],{color:'#ff5d73',weight:4,pane:'over',interactive:false}).addTo(cellsLayer);
     L.tooltip({permanent:true,direction:'top',className:'cell',pane:'over'}).setLatLng(endPt)
       .setContent('☀ כאן נגמר הגשם שמעליכם<small>'+esc('יעבור אתכם בעוד ~'+inMin(sm.now.e))+'</small>').addTo(cellsLayer)}
-  S.nc={nc,sm,lag,mv,rel:RM.spd,count:cells.length,P:RG.P};drawUpwind();renderEta();checkAlert();
+  S.nc={nc,sm,lag,fbd,mv,rel:RM.spd,count:cells.length,P:RG.P};drawUpwind();renderEta();checkAlert();
   ST.cells=cells.length+' עננים'}
 
 /* ---------- one combined rain answer: radar (observed) first, weather model second ---------- */
@@ -597,10 +603,11 @@ function renderEta(){const m=S.model,N=S.nc,eta=$('#eta');if(!m&&!N)return;
       if(N.mv&&N.rel<20)notes.push('🚗 אתם נוסעים כמעט באותו כיוון ומהירות כמו הענן, אז אתם "נוסעים איתו". כדי לצאת ממנו מהר צריך לנסוע נגד כיוון העננים.')}
     else if(nx){const l=LV[lv=Math.max(0,lvOf(nx.zk))],hi=nx.p>=.55,mid=nx.p>=.3;lvCap='בשיא';cls='alert w';ic=hi?l.ic:'🌦';
       chips.push('סיכוי '+(hi?'גבוה':mid?'בינוני':'נמוך')+' · '+pct(nx.p));
-      big=(hi?'':mid?'אולי ':'סיכוי קטן ל')+l.w+(nx.s<1?' ממש עכשיו':' בעוד ~'+inMin(nx.s));
-      sub=nx.s<1?'אתם בשולי ענן גשם'+(nx.open?'':' · עד בערך '+clock(nx.e)):'מתחיל בסביבות <b>'+clock(nx.s)+'</b>'+(nx.open?'':' · נמשך ~'+inMin(nx.e-nx.s+1))+'<br><span class="rng">טווח סביר להתחלה: '+span(nx.s)+'</span>';
+      const soon=nx.s<=4;
+      big=soon&&mid?l.w+' מתחיל ממש עכשיו':(hi?'':mid?'אולי ':'סיכוי קטן ל')+l.w+(nx.s<1?' ממש עכשיו':' בעוד ~'+inMin(nx.s));
+      sub=nx.s<1?'אתם בשולי ענן גשם'+(nx.open?'':' · עד בערך '+clock(nx.e)):soon?'הענן כבר ממש מעליכם או יגיע בדקות הקרובות'+(nx.open?'':' · נמשך עד בערך <b>'+clock(nx.e)+'</b>'):'מתחיל בסביבות <b>'+clock(nx.s)+'</b>'+(nx.open?'':' · נמשך ~'+inMin(nx.e-nx.s+1))+'<br><span class="rng">טווח סביר להתחלה: '+span(nx.s)+'</span>';
       if(hi)chips.push('~'+fmtMm(nx.mm)+' מ״מ');
-      else notes.push(mid?'יש ענן גשם בדרך אליכם, אבל לא בטוח שהוא ישרוד עד שיגיע, או שלא יחלוף ממש לידכם.':'יש ענן גשם קטן באזור. הסיכוי שיעבור בדיוק מעליכם נמוך, אבל הוא קיים.');
+      else if(!(soon&&mid))notes.push(mid?'יש ענן גשם בדרך אליכם, אבל לא בטוח שהוא ישרוד עד שיגיע, או שלא יחלוף ממש לידכם.':'יש ענן גשם קטן באזור. הסיכוי שיעבור בדיוק מעליכם נמוך, אבל הוא קיים.');
       if(lvOf(nx.pk)>Math.max(2,lv))notes.push('בלב הענן יש '+esc(rainWord(nx.pk))+'. אם הוא יעבור בדיוק מעליכם, זה יהיה בסביבות '+clock(nx.pkT)+'.');
       const n2=sm.runs.find(r=>r.s>nx.e);if(n2&&!nx.open)notes.push('<b>אחריו:</b> '+esc(rainWord(n2.zk))+' נוסף בסביבות '+clock(n2.s)+' (סיכוי '+pct(n2.p)+').');
       if(hi&&m&&!m.now&&m.k<0)notes.push('מודל התחזית לא צופה גשם, אבל המכ״ם רואה את הענן עכשיו, ולשעה הקרובה המכ״ם אמין יותר.')}
@@ -616,15 +623,23 @@ function renderEta(){const m=S.model,N=S.nc,eta=$('#eta');if(!m&&!N)return;
   if(M&&M.src!=='none')how.push('העננים נעים מה'+esc(dirName(M.from))+' אל ה'+esc(dirName(M.from+180))+' במהירות '+Math.round(M.spd)+' קמ״ש'+
     (M.src==='both'?' (נמדד מתמונות המכ״ם של השעה האחרונה, ואומת מול הרוח בגובה 3 ק״מ'+(M.diff>25?'. הם לא מסכימים היום, אז הזמנים פחות בטוחים':'')+')':M.src==='radar'?' (נמדד מתמונות המכ״ם של השעה האחרונה)':' (לפי הרוח בגובה 3 ק״מ. אין מספיק גשם באזור כדי למדוד מהמכ״ם)')+'.');
   if(N){if(N.P.fit)how.push(N.P.tau<45?'היום העננים משתנים מהר (ענן גשם מחזיק בערך '+r5(N.P.tau)+' דק׳), אז מעבר לחצי שעה זו הערכה בלבד.':N.P.tau>150?'היום הגשם יציב ורחב, אז התחזית אמינה גם לשעה ויותר.':'ענן גשם מחזיק היום בערך '+r5(N.P.tau)+' דק׳, ולכן הסיכוי יורד ככל שמסתכלים רחוק יותר.');
-    how.push('תמונת המכ״ם צולמה לפני '+Math.round(N.lag)+' דק׳. החישוב כבר מזיז את העננים למקום שבו הם עכשיו.');
+    how.push('הגשם שבתמונת המכ״ם הוא מלפני כ-'+Math.round(N.lag)+' דק׳'+(N.fbd?' (כולל תיקון של '+N.fbd+' דק׳ לפי מה שדיווחתם)':'')+'. החישוב כבר מזיז את העננים למקום שבו הם עכשיו.');
     if(m)how.push(esc(modelTxt)+'.')}
   const drops=lv<0?'':'<div class="meter" style="--c:'+LV[lv].c+'"><span class="drops">'+LV.slice(0,5).map((x,i)=>'<i class="'+(i<=Math.min(lv,4)?'on':'')+'"></i>').join('')+'</span><span><b>'+esc(lvCap+': '+LV[lv].w)+'</b> · '+esc(LV[lv].tip)+'</span></div>';
   eta.className=cls;
   eta.innerHTML='<div class="hero"><div class="hic">'+ic+'</div><div><div class="big">'+big+'</div><div class="hsub">'+sub+'</div></div></div>'+drops+
     (chips.length?'<div class="chipsr">'+chips.map(c=>'<span>'+esc(c)+'</span>').join('')+'</div>':'')+(N?tlHTML(N.nc):'')+
     (notes.length?'<div class="note" style="margin:8px 0 0">'+notes.join('<br>')+'</div>':'')+
+    (N?'<div class="fb"><span>לא מתאים למה שבחוץ?</span>'+(N.sm.now?'<button class="btn" data-fb="dry">☀ יבש אצלי</button>':'<button class="btn" data-fb="wet">☔ יורד עליי עכשיו</button>')+'</div>':'')+
     (how.length?'<details class="how"><summary>איך חישבנו?</summary>'+how.join('<br>')+'</details>':'');
   tlBind(N&&N.nc)}
+/* you are the best rain gauge: if the answer does not match the sky, the clouds are further along than the radar
+   picture says. Move them forward by the gap (remembered for 45 minutes) and recompute */
+$('#eta').addEventListener('click',e=>{const b=e.target.closest('[data-fb]');if(!b||!S.nc)return;const{sm,fbd}=S.nc,wet=b.dataset.fb==='wet';
+  const add=wet?(sm.runs.find(r=>r.s<=25)||{s:null}).s:sm.now&&sm.now.e<=25?sm.now.e:null;
+  if(add==null){toast(wet?'המכ״ם לא רואה ענן גשם קרוב אליכם. כנראה ענן חדש שעוד לא נקלט. כדאי לרענן בעוד כמה דקות.':'לפי המכ״ם הענן עוד מעליכם לזמן רב. ייתכן שהגשם מתאדה לפני שהוא מגיע לקרקע.');return}
+  const d=Math.min(25,fbd+add+1);store.set('fb',{d,t:Date.now()});analyzeCells();
+  toast('תודה! המכ״ם מאחר היום בעוד ~'+(d-fbd)+' דק׳. הזזתי את העננים קדימה ועדכנתי את הזמנים.')});
 /* minute-by-minute strip for the next two hours: height and colour = how strong, faded = less sure */
 function tlHTML(nc){let h='';const T=nc.T;
   for(let t=0;t<=T;t++){if(t>nc.hor){h+='<i></i>';continue}const p=nc.p[t],wet=nc.a[t]>=.2,l=wet?Math.max(0,lvOf(nc.z[t])):-1;
@@ -766,17 +781,22 @@ function selInfo(){const p=plData.find(x=>x.id===sel);if(!p)return;const base=S.
   $('#flSel').innerHTML=`<div id="plPhoto">${photoHTML(p.id)}</div><div class="row" style="gap:10px">${al.code?`<img src="https://planedata.io/logo/${encodeURIComponent(al.code)}.svg" alt="" width="40" height="40" style="border-radius:8px;background:#fff;padding:3px" onerror="this.remove()">`:''}<div><div class="big">${esc(p.cs)}</div>${al.name?`<b style="font-size:17px">${esc(al.name)}</b>`:''}</div></div>${esc(p.type)} ${esc(p.reg)}${p.from||p.to?'<br>✈ '+esc(p.from||'?')+' ← '+esc(p.to||'?'):''}<br>גובה <b>${p.alt.toLocaleString('he-IL')} מ׳</b> · מהירות <b>${p.kmh} קמ״ש</b> · טס ל${esc(dirName(p.trk))}<br>${cl}<br><div class="note" id="trkNote">${esc(trkMsg)}</div><a href="https://globe.adsbexchange.com/?icao=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">פרטים נוספים על הטיסה</a>`}
 $('#fPl').onclick=e=>{plOn=!plOn;e.currentTarget.classList.toggle('on',plOn);if(!plOn){plMk.forEach(m=>map.removeLayer(m));plMk.clear()}else loadPlanes()};
 
-/* ---------- refresh: only when you press the button ---------- */
-async function refreshAll(){const b=$('#fRef');if(b.classList.contains('spin'))return;b.classList.add('spin');
+/* ---------- refresh: the button reloads everything; light = only location, radar and weather (the automatic one) ---------- */
+async function refreshAll(light){const b=$('#fRef');if(b.classList.contains('spin'))return;b.classList.add('spin');
   await locate(false);
-  const jobs=[['radar',loadRadar],['wx',loadWx],['wind',loadArrows],['pl',loadPlanes]].map(([k,f])=>f().catch(e=>{ST[k]='נכשל ('+(e.message||e)+')'}));
+  const jobs=[['radar',loadRadar],['wx',loadWx],...(light===true?[]:[['wind',loadArrows],['pl',loadPlanes]])].map(([k,f])=>f().catch(e=>{ST[k]='נכשל ('+(e.message||e)+')'}));
   await Promise.all(jobs);
   try{await loadCells()}catch(e){ST.cells='נכשל ('+e.message+')';renderEta()}
   status();lastRef=Date.now();age();b.classList.remove('spin')}
 function age(){if(!lastRef)return;const m=Math.floor((Date.now()-lastRef)/60000);$('#cAge').textContent=m<1?'עודכן עכשיו':'עודכן לפני '+m+' דק׳';
   $('#cAge').style.borderColor=m>=10?'var(--bolt)':''}
 setInterval(age,30000);
-$('#fRef').onclick=refreshAll;
+$('#fRef').onclick=()=>refreshAll();
+/* never show stale rain: reload radar + weather when you come back to the app and every 3 minutes while it is open
+   (a new radar picture appears every 10 min, checking is one small request); in between, recount the minutes */
+setInterval(()=>{if(document.hidden||!lastRef)return;if(Date.now()-lastRef>3*60000)refreshAll(true);else if(RG&&!driveOn)analyzeCells()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lastRef&&Date.now()-lastRef>60000)refreshAll(true)});
+addEventListener('pageshow',e=>{if(e.persisted)refreshAll(true)});
 /* ---------- rain alert: refresh every 5 minutes while the page is open, and warn when a rain cloud is on its way ---------- */
 let alOn=false,alTimer=null,alLast=null;
 $('#alMin').value=String(store.get('alMin',20));$('#alMin').onchange=e=>{store.set('alMin',+e.target.value);alLast=null;checkAlert()};

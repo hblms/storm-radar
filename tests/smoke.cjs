@@ -19,7 +19,7 @@ await pg.route('**/*',r=>{const u=r.request().url();
  const tm=u.match(/\/radar\/(f\d)\/512\/6\/(\d+)\/(\d+)\/2\//);let tf=tm&&path.join(T,'tiles',tm[1],tm[2]+'_'+tm[3]+'.png');
  if(tm&&SCENE==='dry')return r.fulfill({body:fs.readFileSync(path.join(T,'tiles','empty.png')),contentType:'image/png',headers:{'access-control-allow-origin':'*'}});
  if(tf&&fs.existsSync(tf))return r.fulfill({body:fs.readFileSync(tf),contentType:'image/png',headers:{'access-control-allow-origin':'*'}});
- if(u.includes('weather-maps'))return r.fulfill({json:{host:'https://tilecache.rainviewer.com',radar:{past:[6,5,4,3,2,1,0].map(k=>({time:now-600-k*600,path:'/v2/radar/f'+k}))}}});
+ if(u.includes('weather-maps'))return r.fulfill({json:{host:'https://tilecache.rainviewer.com',radar:{past:[6,5,4,3,2,1,0].map(k=>({time:now-300-k*600,path:'/v2/radar/f'+k}))}}});
  if(u.includes('open-meteo')&&u.includes('minutely'))return r.fulfill({json:{elevation:575,current:{time:'2026-12-05T14:00',temperature_2m:12,dew_point_2m:9,precipitation:0.4,weather_code:61,cloud_cover:90,wind_speed_10m:30,wind_gusts_10m:60,pressure_msl:1005},hourly:{time:['2026-12-05T14:00'],wind_direction_700hPa:[250],wind_speed_700hPa:[60]},minutely_15:{time:['2026-12-05T14:00','2026-12-05T14:15','2026-12-05T14:30','2026-12-05T14:45'],precipitation:[0.3,0.2,0,0]}}});
  if(u.includes('open-meteo')){const n=new URL(u).searchParams.get('latitude').split(','),h=new Date().toISOString().slice(0,13)+':00';return r.fulfill({json:n.map((la,i)=>({latitude:+la,longitude:35+i*.01,hourly:{time:[h],wind_direction_700hPa:[250],wind_speed_700hPa:[55]}}))})}
  if(u.startsWith('file:'))return r.continue();
@@ -28,6 +28,7 @@ await pg.goto('file://'+path.join(T,'..','index.html'));await pg.waitForTimeout(
 const eta=await pg.innerText('#eta');
 console.log('ETA:',eta);console.log('STATUS:',await pg.textContent('#live'));console.log('ERRORS:',errs);
 if(process.env.TAP){const bx=await pg.locator('#tl').boundingBox();await pg.mouse.click(bx.x+bx.width*(1-+process.env.TAP/120),bx.y+20);console.log('TAP:',await pg.innerText('#tlRead'))}
+if(process.env.FB){await pg.click('[data-fb]');await pg.waitForTimeout(400);console.log('AFTER FEEDBACK:',(await pg.innerText('#eta')).split('\n').filter(Boolean).slice(1,3).join(' | '))}
 await pg.screenshot({path:path.join(T,process.env.SHOT||'shot.png')});await b.close();
 const stop=+(eta.match(/ייפסק בעוד ~(\d+)/)||[])[1],next=eta.match(/ואז ([^(]+?) בסביבות (\d\d):(\d\d)/);
 let nextMin=null;if(next){const d=new Date();d.setHours(+next[2],+next[3],0,0);nextMin=Math.round((d-Date.now())/60000);if(nextMin<-60)nextMin+=1440}
