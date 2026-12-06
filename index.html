@@ -340,8 +340,10 @@ function renderEta(){const m=S.model,r=S.radar,eta=$('#eta');if(!m&&!r)return;
   const modelTxt=!m?'':m.now?'מודל התחזית: יורד גשם עכשיו':m.k>=0?'מודל התחזית: גשם בעוד ~'+(m.k*15||'פחות מ-15')+' דק׳':'מודל התחזית: לא צופה גשם ב-4 השעות הקרובות';
   let h,cls='alert',notes=[];
   if(r&&r.stop){const t=r.stop,endAt=hm(new Date(Date.now()+t.min*60000));cls='alert w';
-    h=big('אתם בתוך ענן גשם'+(t.edge?'. הוא לא יעבור בקרוב':'. הוא יעבור בעוד ~'+t.min+' דק׳'))+(t.edge?'':'<div><b>הגשם צפוי להיפסק בערך בשעה '+endAt+'</b></div>');
+    const weak=t.here<22&&m&&!m.now;
+    h=big((weak?'ייתכן טפטוף קל מעליכם':'אתם בתוך ענן גשם')+(t.edge?'. הוא לא יעבור בקרוב':'. הוא יעבור בעוד ~'+t.min+' דק׳'))+(t.edge?'':'<div><b>הגשם צפוי להיפסק בערך בשעה '+endAt+'</b></div>');
     notes.push('לפי המכ״ם: עכשיו '+esc(rainWord(t.here))+(t.edge?'. הענן ממשיך מעבר לטווח שהמכ״ם בודק, אז זה יימשך לפחות '+t.min+' דק׳.':'. עד שיעבור צפוי לרדת עליכם עוד ~'+fmtMm(t.mm)+' מ״מ.'));
+    if(weak)notes.push('זה גשם חלש מאוד במכ״ם, ומודל התחזית לא מראה גשם אצלכם עכשיו. הרבה פעמים גשם כזה מתאדה לפני שהוא מגיע לקרקע.');
     if(t.strong)notes.push('<b>החלק החזק של הענן ('+esc(rainWord(t.strong.max))+') יגיע אליכם בעוד ~'+t.strong.min+' דק׳.</b>');
     else notes.push(t.trend==='up'?'הגשם צפוי להתחזק לפני שייגמר.':t.trend==='down'?'הגשם צפוי להיחלש בהדרגה.':t.trend==='peak'?'הגשם צפוי להתחזק לזמן מה ואז להיחלש.':'העוצמה צפויה להישאר בערך אותו דבר.');
     if(t.next)notes.push('<b>אחריו:</b> הפסקה של ~'+t.next.dry+' דק׳, ואז ענן נוסף ('+esc(rainWord(t.next.max))+') בעוד ~'+t.next.min+' דק׳.');
@@ -393,13 +395,16 @@ function relMotion(){const tr=(((S.from700??270)+180)%360)*Math.PI/180,v=Math.ma
   const mv=driveOn&&S.mv&&S.mv.spd>=8?S.mv:null;if(mv){const r=mv.brg*Math.PI/180;ce-=Math.sin(r)*mv.spd;cn-=Math.cos(r)*mv.spd}
   const spd=Math.hypot(ce,cn);return{to:(Math.atan2(ce,cn)*180/Math.PI+360)%360,spd:Math.max(5,spd),mv}}
 function analyzeCells(quiet){cellsLayer.clearLayers();cells=[];if(!RG)return;const{grid,W,D,x0,y0}=RG;
+  /* the radar picture is ~10 minutes old: move every cloud forward by how far the wind carried it since then */
+  const lagH=Math.min(.5,Math.max(0,(Date.now()/1000-(radarFrame?.time||Date.now()/1000))/3600)),lagKm=lagH*Math.max(5,S.spd700||30),
+    cTo=((S.from700??270)+180)%360,P=dest(S.lat,S.lon,S.from700??270,lagKm);
   const kmPx=40075*Math.cos(S.lat*Math.PI/180)/WORLD*D,seen=new Uint8Array(W*W),TH=22;
   for(let st=0;st<W*W;st++){if(seen[st]||grid[st]<TH)continue;
     const q=[st];seen[st]=1;let n=0,sx=0,sy=0,mx=0,sum=0;
     while(q.length){const c=q.pop(),x=c%W,y=(c/W)|0,v=grid[c];n++;sx+=x;sy+=y;sum+=rainRate(v);if(v>mx)mx=v;
       for(const nb of[x>0?c-1:-1,x<W-1?c+1:-1,y>0?c-W:-1,y<W-1?c+W:-1])if(nb>=0&&!seen[nb]&&grid[nb]>=TH){seen[nb]=1;q.push(nb)}}
     if(n<5)continue;
-    const lat=y2lat(y0+(sy/n+.5)*D),lon=x2lon(x0+(sx/n+.5)*D);
+    const[lat,lon]=dest(y2lat(y0+(sy/n+.5)*D),x2lon(x0+(sx/n+.5)*D),cTo,lagKm);
     cells.push({lat,lon,max:mx,peak:rainRate(mx),avg:sum/n,r:Math.sqrt(n/Math.PI)*kmPx,d:distKm(S.lat,S.lon,lat,lon)})}
   cells=cells.filter(c=>c.d<220).sort((a,b)=>a.d-b.d).slice(0,18);
   const RM=relMotion(),to=RM.to,tr=to*Math.PI/180,ux=Math.sin(tr),uy=Math.cos(tr),v=RM.spd;
@@ -416,8 +421,8 @@ function analyzeCells(quiet){cellsLayer.clearLayers();cells=[];if(!RG)return;con
     if(c.kind==='hit')L.polyline([[c.lat,c.lon],[S.lat,S.lon]],{color:'#ffd23f',weight:2,dashArray:'2 6',pane:'over',interactive:false}).addTo(cellsLayer)});
   const nx=cells.filter(c=>c.kind==='hit').sort((a,b)=>a.eta-b.eta)[0];let now=cells.find(c=>c.kind==='now');
   /* is it raining on my exact spot (or right next to it)? then: when will it stop? */
-  const gx=(lon2x(S.lon)-x0)/D,gy=(lat2y(S.lat)-y0)/D,at=(x,y)=>{x=Math.round(x);y=Math.round(y);return x<0||y<0||x>=W||y>=W?-1:grid[y*W+x]};
-  let here=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)here=Math.max(here,at(gx+dx,gy+dy));
+  const gx=(lon2x(P[1])-x0)/D,gy=(lat2y(P[0])-y0)/D,at=(x,y)=>{x=Math.round(x);y=Math.round(y);return x<0||y<0||x>=W||y>=W?-1:grid[y*W+x]};
+  let here=Math.max(0,at(gx,gy)); /* only your own spot (one ~2 km pixel), not the area around it */
   let stop=null;
   const LT=15; /* light rain counts too: the pale blue on the map is still rain on your head */
   const upB=(to+180)%360;
