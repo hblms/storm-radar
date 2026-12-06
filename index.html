@@ -82,6 +82,7 @@ body.focus .top{background:none}
 .legend div{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .legend i{width:16px;height:12px;border-radius:3px;flex:none;border:1px solid #0004}
 .legend.off{display:none}
+.alrow[hidden]{display:none}
 .alrow{display:flex;align-items:center;gap:8px;margin:2px 0 8px;font-size:14px;color:var(--dim)}
 .alrow select{min-height:36px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 15px Rubik,sans-serif;padding:0 6px}
 .plph img{display:block;width:100%;max-height:150px;object-fit:cover;border-radius:10px;margin-bottom:2px;background:#0f2029}
@@ -215,7 +216,12 @@ async function getJSON(url,opt={}){const ctl=new AbortController(),to=setTimeout
   finally{clearTimeout(to)}}
 
 /* ---------- map ---------- */
-const map=L.map('map',{zoomControl:false}).setView([S.lat,S.lon],9);
+const map=L.map('map',{zoomControl:false,zoomSnap:.25}).setView([S.lat,S.lon],9);
+/* start view: about 20 km around you in every direction (above the bottom panel) */
+function view20(){const go=()=>{const sh=$('#sheet'),cover=sh.classList.contains('hide')?0:sh.offsetHeight;
+    const w0=map.project(dest(S.lat,S.lon,90,20),0).x-map.project(dest(S.lat,S.lon,270,20),0).x,z=Math.round(Math.log2((map.getSize().x-24)/w0)*4)/4;
+    map.setView(map.unproject(map.project([S.lat,S.lon],z).add([0,cover/2]),z),z,{animate:false})};
+  map._animatingZoom?map.once('zoomend',go):go()}
 const BASE={
   street:L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{subdomains:'abc',maxZoom:19,attribution:'© OpenStreetMap'}),
   sat:L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri, Maxar'}),
@@ -258,7 +264,7 @@ function setLoc(lat,lon,src,save){S.lat=lat;S.lon=lon;S.src=src;S.haveLoc=true;i
   meMk.setLatLng([lat,lon]).addTo(map);drawRings();drawUpwind();drawCone();
   $('#cLoc').textContent={gps:'📍 GPS',ip:'🌐 מיקום משוער',man:'✋ מיקום ידני'}[src]||'📍'}
 async function locate(fly){
-  if(S.src==='man'){if(fly)map.setView([S.lat,S.lon],Math.max(map.getZoom(),10));return}
+  if(S.src==='man'){if(fly)view20();return}
   let r=await getPos(true);if(!r.c&&r.code!==1)r=await getPos(false);
   if(r.c){$('#locHelp').hidden=true;setLoc(r.c.latitude,r.c.longitude,'gps',true);if(r.c.accuracy>3000)$('#cLoc').textContent='📍 GPS ±'+Math.round(r.c.accuracy/1000)+' ק״מ'}
   else{let why=r.err;showLocHelp(r);
@@ -267,7 +273,7 @@ async function locate(fly){
     try{const j=await getJSON('https://get.geojs.io/v1/ip/geo.json');setLoc(+j.latitude,+j.longitude,'ip',false);toast(why+'. בינתיים מוצג מיקום משוער לפי הרשת. אפשר לחפש מקום או ללחוץ לחיצה ארוכה על המפה.')}
     catch(e){const sv=store.get('loc',null);if(sv){setLoc(sv.lat,sv.lon,sv.src,false);toast(why+'. מוצג המיקום האחרון שנשמר.')}
       else{meMk.setLatLng([S.lat,S.lon]).addTo(map);drawRings();$('#cLoc').textContent='⚠ אין מיקום';toast(why+'. חפשו מקום או לחצו לחיצה ארוכה על המפה.')}}}
-  if(fly)map.setView([S.lat,S.lon],Math.max(map.getZoom(),10))}
+  if(fly)view20()}
 function showLocHelp(r){const h=$('#locHelp');let tip;
   let framed=false;try{framed=window.self!==window.top}catch(e){framed=true}
   if(framed)tip='הדף פתוח בתוך חלון תצוגה (למשל בתוך אפליקציית Claude), ושם הדפדפן חוסם מיקום לגמרי ולא שואל. פתחו את הקובץ בדפדפן רגיל (Chrome / Safari).';
@@ -277,7 +283,7 @@ function showLocHelp(r){const h=$('#locHelp');let tip;
   h.innerHTML='<b>⚠ '+esc(r.err)+'</b><br>'+esc(tip)+'<div class="row" style="margin-top:8px"><button class="btn y" id="locAsk">📍 בקשו אישור מיקום</button></div>';
   h.hidden=false;
   $('#locAsk').onclick=async()=>{$('#locAsk').textContent='מבקש…';const x=await getPos(true);
-    if(x.c){h.hidden=true;setLoc(x.c.latitude,x.c.longitude,'gps',true);map.setView([S.lat,S.lon],10);refreshAll()}
+    if(x.c){h.hidden=true;setLoc(x.c.latitude,x.c.longitude,'gps',true);view20();refreshAll()}
     else showLocHelp(x)}}
 $('#fLoc').onclick=async()=>{if(S.src==='man'){S.src='';store.set('loc',null)}await locate(true);refreshAll()};
 map.on('contextmenu',e=>{setLoc(e.latlng.lat,e.latlng.lng,'man',true);toast('המיקום נקבע כאן. כפתור "המיקום שלי" חוזר ל-GPS');refreshAll()});
@@ -708,7 +714,7 @@ function sheetOpen(){if(sh.offsetHeight<=MINH+4)setSheetH(Math.max(store.get('sh
 $('#fRad').addEventListener('click',()=>{$('#legend').classList.toggle('off',!radarOn);radarOn?cellsLayer.addTo(map):map.removeLayer(cellsLayer)});
 if(store.get('focus',false))setFocus(true);
 
-{const sv=store.get('loc',null);if(sv&&sv.src==='man'){setLoc(sv.lat,sv.lon,'man',false);map.setView([sv.lat,sv.lon],10)}}
+{const sv=store.get('loc',null);if(sv&&sv.src==='man'){setLoc(sv.lat,sv.lon,'man',false);view20()}}
 drawRings();locate(true).then(refreshAll);
 }
 </script>
