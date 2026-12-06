@@ -328,13 +328,15 @@ function renderEta(){const m=S.model,r=S.radar,eta=$('#eta');if(!m&&!r)return;
   const modelTxt=!m?'':m.now?'מודל התחזית: יורד גשם עכשיו':m.k>=0?'מודל התחזית: גשם בעוד ~'+(m.k*15||'פחות מ-15')+' דק׳':'מודל התחזית: לא צופה גשם ב-4 השעות הקרובות';
   let h,cls='alert',notes=[];
   if(r&&r.stop){const t=r.stop,endAt=hm(new Date(Date.now()+t.min*60000));cls='alert w';
-    h=big('יורד גשם'+(t.edge?', ולא ייפסק בקרוב':', צפוי להיפסק בעוד ~'+t.min+' דק׳'))+(t.edge?'':'<div><b>בערך בשעה '+endAt+'</b></div>');
-    notes.push('לפי המכ״ם: '+esc(rainWord(t.max))+(t.edge?'. הענן ממשיך מעבר לטווח שהמכ״ם בודק, אז זה יימשך לפחות '+t.min+' דק׳.':'. צפוי לרדת עליכם עוד ~'+fmtMm(t.mm)+' מ״מ עד שייפסק.'));
-    notes.push(t.trend==='up'?'הגשם צפוי להתחזק לפני שייגמר.':t.trend==='down'?'הגשם צפוי להיחלש בהדרגה.':t.trend==='peak'?'הגשם צפוי להתחזק לזמן מה ואז להיחלש.':'העוצמה צפויה להישאר בערך אותו דבר.');
-    if(t.brk)notes.push('בדרך תהיה הפסקה קצרה, ואז עוד גשם. שני העננים נספרו כגשם אחד.');
+    h=big('אתם בתוך ענן גשם'+(t.edge?'. הוא לא יעבור בקרוב':'. הוא יעבור בעוד ~'+t.min+' דק׳'))+(t.edge?'':'<div><b>הגשם צפוי להיפסק בערך בשעה '+endAt+'</b></div>');
+    notes.push('לפי המכ״ם: עכשיו '+esc(rainWord(t.here))+(t.edge?'. הענן ממשיך מעבר לטווח שהמכ״ם בודק, אז זה יימשך לפחות '+t.min+' דק׳.':'. עד שיעבור צפוי לרדת עליכם עוד ~'+fmtMm(t.mm)+' מ״מ.'));
+    if(t.strong)notes.push('<b>החלק החזק של הענן ('+esc(rainWord(t.strong.max))+') יגיע אליכם בעוד ~'+t.strong.min+' דק׳.</b>');
+    else notes.push(t.trend==='up'?'הגשם צפוי להתחזק לפני שייגמר.':t.trend==='down'?'הגשם צפוי להיחלש בהדרגה.':t.trend==='peak'?'הגשם צפוי להתחזק לזמן מה ואז להיחלש.':'העוצמה צפויה להישאר בערך אותו דבר.');
+    if(t.next)notes.push('<b>אחריו:</b> הפסקה של ~'+t.next.dry+' דק׳, ואז ענן נוסף ('+esc(rainWord(t.next.max))+') בעוד ~'+t.next.min+' דק׳.');
+    else if(!t.edge)notes.push('אחריו המכ״ם לא רואה עוד ענן בדרך אליכם כרגע.');
     if(m&&m.pr){const i=m.pr.findIndex((x,j)=>j>0&&x<0.1&&m.pr[j-1]>=0.1),mm=i>0?i*15:null;
       if(mm!=null&&Math.abs(mm-t.min)>30&&!t.edge)notes.push('מודל התחזית מעריך שהגשם ייפסק בעוד ~'+mm+' דק׳. המכ״ם מדויק יותר לטווח הקרוב.')}
-    notes.push('הקו האדום במפה מראה עד איפה נמשך הגשם שבדרך אליכם.')}
+    notes.push('הקו האדום במפה מראה עד איפה נמשך הענן שמעליכם. תמונת המכ״ם מתעכבת בכ-10 דקות, אז לחצו רענון מדי פעם.')}
   else if(r&&r.now){cls='alert w';h=big('יורד גשם עכשיו ☔');notes.push('המכ״ם רואה ענן גשם מעליכם ('+esc(rainWord(r.now.max))+').')}
   else if(r&&r.nx){const x=r.nx;cls='alert w';h=big('גשם בעוד ~'+x.eta+' דק׳');
     notes.push('לפי המכ״ם: ענן של '+esc(rainWord(x.max))+' (עד '+fmtMm(x.peak)+' מ״מ/שעה) בדרך אליכם, צפוי להוריד בערך '+fmtMm(x.mm)+' מ״מ. הוא מסומן בצהוב במפה.');
@@ -396,21 +398,31 @@ async function loadCells(){cellsLayer.clearLayers();cells=[];S.radar=null;
   const gx=(lon2x(S.lon)-x0)/D,gy=(lat2y(S.lat)-y0)/D,at=(x,y)=>{x=Math.round(x);y=Math.round(y);return x<0||y<0||x>=W||y>=W?-1:grid[y*W+x]};
   let here=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)here=Math.max(here,at(gx+dx,gy+dy));
   let stop=null;
-  if(here>=TH){const b=(S.from700??270)*Math.PI/180,ux=Math.sin(b),uy=-Math.cos(b),st=.5,stepKm=st*kmPx,gapTol=v/6; /* a dry gap shorter than ~10 minutes is not "stopped" */
-    let d=0,last=0,mm=0,brk=false,edge=false,inGap=false;const seq=[];
+  const LT=15; /* light rain counts too: the pale blue on the map is still rain on your head */
+  if(here>=LT){const b=(S.from700??270)*Math.PI/180,ux=Math.sin(b),uy=-Math.cos(b),st=.5,stepKm=st*kmPx;
+    /* walk upwind: 1) the rain I am in now, until its back edge; 2) the dry gap; 3) the next rain behind it */
+    let d=0,last=0,mm=0,edge=false,strong=null,gapEnd=null,next=null;const seq=[];
     for(let i=0;;i++){d=i*stepKm;const val=at(gx+ux*st*i,gy+uy*st*i);
-      if(val<0){edge=d-last<=gapTol;break}
-      if(val>=TH){if(inGap){brk=true;inGap=false}last=d;mm+=rainRate(val)*(stepKm/v);seq.push(val)}
-      else{inGap=true;if(d-last>gapTol)break}
-      if(d>300){edge=true;break}}
+      if(val<0||d>300){edge=true;break}
+      if(val<LT)break;
+      last=d;mm+=rainRate(val)*(stepKm/v);seq.push(val);
+      if(strong==null&&val>=38&&val>here+6)strong={d,max:val}}
+    /* the next cloud may not hit your exact spot on a straight line, so look in a band ~±5 km wide */
+    const band=(i)=>{let m=-1;for(let k=-2;k<=2;k++)m=Math.max(m,at(gx+ux*st*i-uy*k,gy+uy*st*i+ux*k));return m};
+    if(!edge){for(let i=Math.round(last/stepKm)+1;;i++){d=i*stepKm;const val=band(i);if(val<0||d>300)break;
+        if(gapEnd==null){if(val>=LT)gapEnd=d}
+        else if(val>=LT)next=Math.max(next||0,val);else break}}
     const third=Math.max(1,Math.floor(seq.length/3)),avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
     const a1=avg(seq.slice(0,third)),a3=avg(seq.slice(-third)),a2=Math.max(...seq.slice(third,-third).concat([0])),trend=a2>Math.max(a1,a3)+6?'peak':a3-a1>4?'up':a1-a3>4?'down':'same';
-    stop={min:Math.max(1,Math.round(last/v*60)),km:last,mm,brk,edge,trend,max:Math.max(...seq,here)};
+    const mn=km=>Math.max(1,Math.round(km/v*60));
+    stop={min:mn(last),km:last,mm,edge,trend,here,max:Math.max(...seq,here),
+      strong:strong&&{min:mn(strong.d),max:strong.max},
+      next:gapEnd!=null&&next?{min:mn(gapEnd),dry:mn(gapEnd)-mn(last),max:next}:nx&&nx.eta>mn(last)?{min:nx.eta,dry:nx.eta-mn(last),max:nx.max}:null};
     if(!now)now={max:here};
     const endPt=dest(S.lat,S.lon,S.from700??270,last);
     L.polyline([[S.lat,S.lon],endPt],{color:'#ff5d73',weight:4,pane:'over',interactive:false}).addTo(cellsLayer);
     L.tooltip({permanent:true,direction:'top',className:'cell',pane:'over'}).setLatLng(endPt)
-      .setContent((edge?'☁ הגשם נמשך עוד מעבר לזה':'☀ כאן נגמר הגשם')+'<small>'+esc('יגיע אליכם בעוד ~'+stop.min+' דק׳')+'</small>').addTo(cellsLayer)}
+      .setContent((edge?'☁ הגשם נמשך עוד מעבר לזה':'☀ כאן נגמר הענן שמעליכם')+'<small>'+esc('יעבור אתכם בעוד ~'+stop.min+' דק׳')+'</small>').addTo(cellsLayer)}
   else if(now&&c0far(now))now=null;
   S.radar={now,nx,stop,count:cells.length};renderEta();
   if(nx){const fit=()=>{if(!map.getBounds().contains([nx.lat,nx.lon]))map.fitBounds(L.latLngBounds([[S.lat,S.lon],[nx.lat,nx.lon]]).pad(.35),{maxZoom:10})};
